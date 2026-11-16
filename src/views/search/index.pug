@@ -3,22 +3,51 @@ extends ../layouts/main
 block content
   section.page-section
     .panel
-      span.section-eyebrow Descubrimiento
-      h1 Búsqueda
-      p.section-description Buscá usuarios o publicaciones por título, descripción o datos básicos de cuenta.
+      span.section-eyebrow Motor de búsqueda flexible
+      h1 Motor de búsqueda de contenidos
+      p.section-description Filtrá publicaciones y usuarios combinando texto, etiquetas, autor, tipo de licencia y ordenamiento.
 
       form.form-grid(action="/search" method="GET")
-        .form-field
-          label(for="q") Término de búsqueda
-          input#q.form-input(type="text" name="q" value=query placeholder="Ej. retrato, urbano, ana")
-        .inline-actions
-          button.button.button--dark(type="submit") Buscar
-          a.button.button--ghost(href="/posts") Volver a publicaciones
+        .grid.grid--two(style="gap: 1rem;")
+          .form-field
+            label(for="q") Término de búsqueda (título / descripción)
+            input#q.form-input(type="text" name="q" value=query placeholder="Ej. costa, retrato, atardecer...")
 
-  if query
+          .form-field
+            label(for="tag") Filtrar por etiqueta
+            select#tag.form-input(name="tag")
+              option(value="") -- Todas las etiquetas --
+              if availableTags
+                each t in availableTags
+                  option(value=t.name selected=(tagFilter === t.name))= `#${t.name}`
+
+          .form-field
+            label(for="license") Licencia de imagen
+            select#license.form-input(name="license")
+              option(value="" selected=(licenseFilter === "")) Todas las licencias
+              option(value="copyright" selected=(licenseFilter === "copyright")) Solo con Copyright
+              option(value="no_copyright" selected=(licenseFilter === "no_copyright")) Sin Copyright (Públicas / CC)
+
+          .form-field
+            label(for="author") Autor (usuario)
+            input#author.form-input(type="text" name="author" value=authorFilter placeholder="Ej. ana_fotaza, bruno...")
+
+          .form-field
+            label(for="sort") Ordenar resultados
+            select#sort.form-input(name="sort")
+              option(value="recent" selected=(sort === "recent")) Más recientes primero
+              option(value="oldest" selected=(sort === "oldest")) Más antiguas primero
+              option(value="rating" selected=(sort === "rating")) Mejor valoradas (estrellas)
+
+        .inline-actions(style="margin-top: 1rem;")
+          button.button.button--dark(type="submit") Aplicar filtros
+          a.button.button--ghost(href="/search") Limpiar filtros
+          a.button.button--soft(href="/posts") Ver todo el feed
+
+  if hasSearchAction
     section.page-section.grid.grid--two
       .panel
-        h2 Usuarios encontrados
+        h2 Usuarios encontrados (#{users.length})
         if users.length
           .list-clean
             each user in users
@@ -29,27 +58,39 @@ block content
                   a.button.button--ghost.button--small(href=`/users/${user.id}`) Ver perfil
         else
           .empty-state
-            p No se encontraron usuarios para la búsqueda ingresada.
+            p No se encontraron usuarios con los criterios ingresados.
 
       .panel
-        h2 Publicaciones encontradas
+        h2 Publicaciones encontradas (#{posts.length})
         if posts.length
-          .list-clean
+          .grid.grid--cards(style="display: flex; flex-direction: column; gap: 1rem;")
             each post in posts
-              article.search-card
-                .search-card__body
-                  h3.search-card__title= post.title
+              article.feed-card
+                if post.primaryMedia && post.canShowPrimaryMedia && post.primaryMedia.type === "image"
+                  .feed-card__media(style="max-height: 200px; overflow: hidden;")
+                    img(src=post.primaryMedia.url alt=post.title style="width: 100%; object-fit: cover;")
+                else if post.isMediaRestrictedForAnonymous
+                  .media-guard.media-guard--soft(style="padding: 1rem;")
+                    strong Contenido protegido con Copyright
+                    p.text-muted Solo visible para usuarios registrados.
+                .feed-card__body
+                  h3.feed-card__title= post.title
                   p.text-muted= post.user ? `Por ${post.user.username}` : "Sin usuario"
                   if post.description
                     p.text-muted= post.description
-                  if post.tags && post.tags.length
-                    .badge-row
+                  .badge-row
+                    if post.primaryMedia
+                      span.badge Licencia: #{post.primaryMedia.license}
+                    if post.ratingCount
+                      span.badge ★ #{post.ratingAverage} (#{post.ratingCount} #{post.ratingCount === 1 ? 'voto' : 'votos'})
+                    if post.tags && post.tags.length
                       each tag in post.tags
-                        span.badge= tag.name
-                  a.button.button--ghost.button--small(href=`/posts/${post.id}`) Ver publicación
+                        span.badge= `#${tag.name}`
+                  div(style="margin-top: 0.5rem;")
+                    a.button.button--ghost.button--small(href=`/posts/${post.id}`) Ver publicación
         else
           .empty-state
-            p No se encontraron publicaciones para la búsqueda ingresada.
+            p No se encontraron publicaciones con la combinación de filtros seleccionada.
   else
     .empty-state
-      p Ingresá un término para buscar usuarios o publicaciones.
+      p Utilizá el formulario superior para buscar publicaciones o usuarios con múltiples filtros combinables.
