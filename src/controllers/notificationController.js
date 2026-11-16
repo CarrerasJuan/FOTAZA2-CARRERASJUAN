@@ -28,7 +28,7 @@ const index = async (req, res, next) => {
                 {
                     model: User,
                     as: "actor",
-                    attributes: ["id", "username", "avatar_url"]
+                    attributes: ["id", "username", "email", "avatar_url"]
                 },
                 {
                     model: NotificationComment,

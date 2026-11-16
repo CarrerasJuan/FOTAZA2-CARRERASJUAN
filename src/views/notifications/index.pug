@@ -53,6 +53,8 @@ block content
                 .inline-actions
                   if notification.actor
                     a.button.button--ghost.button--small(href=`/users/${notification.actor.id}`) Ver perfil
+                    if notification.actor.email
+                      a.button.button--dark.button--small(href=`mailto:${notification.actor.email}?subject=Interés%20en%20fotografía%20de%20Fotaza`) Contactar por mensaje / email
                   if notification.notificationInterest.interest.post_id
                     a.button.button--ghost.button--small(href=`/posts/${notification.notificationInterest.interest.post_id}`) Ver publicación
 

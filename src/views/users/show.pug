@@ -39,6 +39,7 @@ block content
               else
                 form(action=`/users/${profileUser.id}/follow` method="POST")
                   button.button.button--dark(type="submit") Seguir
+              a.button.button--soft(href=`mailto:${profileUser.email}?subject=Contacto%20desde%20Fotaza`) Mensaje / Contacto
             a.button.button--soft(href="/posts") Volver a publicaciones
 
     section.page-section
