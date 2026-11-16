@@ -10,7 +10,7 @@ const collectionRoutes = require("./routes/collectionRoutes");
 const validatorRoutes = require("./routes/validatorRoutes");
 const interestRoutes = require("./routes/interestRoutes");
 const { notFoundHandler, errorHandler } = require("./middlewares/handleErrors");
-const { Post, User, Media, Tag } = require("./models");
+const { Post, User, Media, Tag, Rating } = require("./models");
 const { applyMediaVisibilityToPosts } = require("./utils/mediaVisibility");
 
 const app = express();
@@ -71,7 +71,8 @@ app.use(express.static(path.join(__dirname, "..", "public")));
 
 app.get("/", async (req, res, next) => {
     try {
-        const featuredPosts = await Post.findAll({
+        const allPosts = await Post.findAll({
+            where: { status: "active" },
             include: [
                 {
                     model: User,
@@ -84,6 +85,11 @@ app.get("/", async (req, res, next) => {
                     attributes: ["id", "type", "url", "license", "watermark_text"]
                 },
                 {
+                    model: Rating,
+                    as: "ratings",
+                    attributes: ["points"]
+                },
+                {
                     model: Tag,
                     as: "tags",
                     attributes: ["id", "name"],
@@ -93,13 +99,38 @@ app.get("/", async (req, res, next) => {
                 }
             ],
             order: [["created_at", "DESC"]],
-            limit: 12
+            limit: 30
         });
-        const featuredPostsWithVisibility = applyMediaVisibilityToPosts(featuredPosts, Boolean(req.currentUser));
-        const visibleFeaturedPosts = featuredPostsWithVisibility
-            .filter((post) => post.canShowPrimaryMedia)
-            .concat(featuredPostsWithVisibility.filter((post) => !post.canShowPrimaryMedia))
-            .slice(0, 4);
+
+        const postsWithStats = allPosts.map((post) => {
+            const ratings = post.ratings || [];
+            const count = ratings.length;
+            const avg = count ? (ratings.reduce((sum, r) => sum + r.points, 0) / count).toFixed(1) : "0.0";
+            post.ratingCount = count;
+            post.ratingAverage = avg;
+            return post;
+        });
+
+        // Regla de balance según rúbrica: preferencia a bien valoradas con votos considerables
+        const wellRatedPosts = postsWithStats
+            .filter((p) => p.ratingCount >= 2 && Number.parseFloat(p.ratingAverage) >= 3.5)
+            .sort((a, b) => Number.parseFloat(b.ratingAverage) - Number.parseFloat(a.ratingAverage) || b.ratingCount - a.ratingCount);
+
+        const wellRatedIds = new Set(wellRatedPosts.map((p) => p.id));
+
+        // Balance con publicaciones que no están en ese grupo (recientes de nuevos creadores)
+        const balancePosts = postsWithStats
+            .filter((p) => !wellRatedIds.has(p.id))
+            .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+        // Mezcla equilibrada: hasta 4 destacadas + hasta 4 del grupo balance
+        const combined = [
+            ...wellRatedPosts.slice(0, 4),
+            ...balancePosts.slice(0, 4)
+        ];
+
+        const finalSelection = combined.length ? combined : postsWithStats.slice(0, 8);
+        const postsWithVisibility = applyMediaVisibilityToPosts(finalSelection, Boolean(req.currentUser));
 
         const featuredTags = await Tag.findAll({
             attributes: ["id", "name"],
@@ -109,8 +140,9 @@ app.get("/", async (req, res, next) => {
 
         res.render("index", {
             title: "Inicio",
-            featuredPosts: visibleFeaturedPosts,
-            featuredTags
+            featuredPosts: postsWithVisibility,
+            featuredTags,
+            balanceCriteria: "Criterio de balance en Home: 50% de publicaciones destacadas por alta valoración y votos considerables, y 50% de publicaciones recientes para dar visibilidad balanceada a toda la comunidad."
         });
     } catch (error) {
         next(error);
