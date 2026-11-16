@@ -1,5 +1,5 @@
 const { Op } = require("sequelize");
-const { Post, Report, Notification, NotificationReport } = require("../models");
+const { Post, Comment, Report, Notification, NotificationReport } = require("../models");
 
 const parsePostId = (value) => {
     const parsedId = Number.parseInt(value, 10);
@@ -40,6 +40,7 @@ const reportPost = async (req, res, next) => {
             where: {
                 reporter_id: req.currentUser.id,
                 post_id: post.id,
+                comment_id: null,
                 status: {
                     [Op.in]: ["pending", "active"]
                 }
@@ -86,6 +87,81 @@ const reportPost = async (req, res, next) => {
     }
 };
 
+const reportComment = async (req, res, next) => {
+    const postId = parsePostId(req.params.id);
+    const commentId = Number.parseInt(req.params.commentId, 10);
+    const reason = req.body.reason ? req.body.reason.trim() : "";
+    const description = req.body.description ? req.body.description.trim() : "";
+
+    try {
+        if (!postId || !commentId || !reason) {
+            return res.redirect(`/posts/${postId || ""}?error=${encodeURIComponent("Debes indicar un motivo para la denuncia del comentario.")}`);
+        }
+
+        const comment = await Comment.findOne({
+            where: { id: commentId, post_id: postId }
+        });
+
+        if (!comment) {
+            return res.redirect(`/posts/${postId}?error=${encodeURIComponent("El comentario a denunciar no existe.")}`);
+        }
+
+        if (comment.user_id === req.currentUser.id) {
+            return res.redirect(`/posts/${postId}?error=${encodeURIComponent("No puedes denunciar tu propio comentario.")}`);
+        }
+
+        const existingReport = await Report.findOne({
+            where: {
+                reporter_id: req.currentUser.id,
+                comment_id: comment.id,
+                status: {
+                    [Op.in]: ["pending", "active"]
+                }
+            }
+        });
+
+        if (existingReport) {
+            return res.redirect(`/posts/${postId}?error=${encodeURIComponent("Ya denunciaste este comentario.")}`);
+        }
+
+        const now = new Date();
+        const post = await Post.findByPk(postId);
+
+        const report = await Report.create({
+            reporter_id: req.currentUser.id,
+            reported_user_id: comment.user_id,
+            post_id: postId,
+            comment_id: comment.id,
+            reason,
+            description: description || null,
+            status: "pending",
+            created_at: now,
+            updated_at: now
+        });
+
+        // Notify post author so they can moderate the reported comment
+        if (post && post.user_id !== req.currentUser.id) {
+            const notification = await Notification.create({
+                user_id: post.user_id,
+                actor_id: req.currentUser.id,
+                type: "report",
+                is_read: false,
+                created_at: now
+            });
+
+            await NotificationReport.create({
+                notification_id: notification.id,
+                report_id: report.id
+            });
+        }
+
+        return res.redirect(`/posts/${postId}?success=${encodeURIComponent("Denuncia de comentario registrada exitosamente.")}`);
+    } catch (error) {
+        return next(error);
+    }
+};
+
 module.exports = {
-    reportPost
+    reportPost,
+    reportComment
 };

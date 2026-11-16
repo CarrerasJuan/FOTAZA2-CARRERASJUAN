@@ -568,6 +568,32 @@ const show = async (req, res, next) => {
             })
             : [];
 
+        const commentReports = await Report.findAll({
+            where: {
+                post_id: post.id,
+                comment_id: { [Op.ne]: null },
+                status: { [Op.in]: ACTIVE_REPORT_STATUSES }
+            },
+            attributes: ["id", "comment_id", "reporter_id", "reason", "description", "created_at"]
+        });
+
+        const commentReportsMap = {};
+        for (const cr of commentReports) {
+            if (!commentReportsMap[cr.comment_id]) {
+                commentReportsMap[cr.comment_id] = [];
+            }
+            commentReportsMap[cr.comment_id].push(cr);
+        }
+
+        if (post.comments) {
+            post.comments.forEach((c) => {
+                c.reports = commentReportsMap[c.id] || [];
+                c.isReportedByCurrentUser = req.currentUser
+                    ? (commentReportsMap[c.id] || []).some((r) => r.reporter_id === req.currentUser.id)
+                    : false;
+            });
+        }
+
         const currentUserInterest = req.currentUser
             ? await Interest.findOne({
                 where: {
@@ -590,6 +616,7 @@ const show = async (req, res, next) => {
             userCollections,
             currentUserInterest,
             formError: req.query.error || null,
+            formSuccess: req.query.success || null,
             currentUserOwnsPost,
             currentUserCanRate,
             currentUserCanReport,
@@ -1105,6 +1132,30 @@ const showByTag = async (req, res, next) => {
     }
 };
 
+const toggleComments = async (req, res, next) => {
+    try {
+        const postId = parsePostId(req.params.id);
+        if (!postId) {
+            return res.redirect("/posts");
+        }
+        const post = await Post.findByPk(postId);
+        if (!post) {
+            return res.redirect("/posts");
+        }
+        if (post.user_id !== req.currentUser.id) {
+            return res.redirect(`/posts/${post.id}?error=${encodeURIComponent("Solo el autor puede cambiar el estado de los comentarios.")}`);
+        }
+        await post.update({
+            comments_enabled: !post.comments_enabled,
+            updated_at: new Date()
+        });
+        const msg = post.comments_enabled ? "Comentarios reabiertos para esta publicación." : "Comentarios cerrados para esta publicación.";
+        return res.redirect(`/posts/${post.id}?success=${encodeURIComponent(msg)}`);
+    } catch (error) {
+        return next(error);
+    }
+};
+
 module.exports = {
     index,
     show,
@@ -1114,5 +1165,6 @@ module.exports = {
     showEditForm,
     update: postWriteController.update,
     remove,
-    showByTag
+    showByTag,
+    toggleComments
 };

@@ -16,6 +16,8 @@ router.get("/create", requireSession, postController.showCreateForm);
 router.post("/", requireSession, uploadPostImage, postWriteController.create);
 router.post("/:id(\\d+)/comments", requireSession, commentController.create);
 router.post("/:id(\\d+)/comments/:commentId(\\d+)/delete", requireSession, commentController.remove);
+router.post("/:id(\\d+)/comments/:commentId(\\d+)/reports", requireSession, reportController.reportComment);
+router.post("/:id(\\d+)/toggle-comments", requireSession, postController.toggleComments);
 router.post("/:id(\\d+)/ratings", requireSession, ratingController.ratePost);
 router.post("/:id(\\d+)/reports", requireSession, reportController.reportPost);
 router.get("/:id(\\d+)/edit", requireSession, postController.showEditForm);
