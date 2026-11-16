@@ -102,7 +102,10 @@ El sistema implementa dos roles activos (**regular** y **validator**). Se propor
 - **Criterio de Balance en Portada (Home):**
   - **50% Contenido Destacado:** Prioridad a publicaciones con valoración promedio ≥ 3.5 y cantidad considerable de votos (≥ 2 votos).
   - **50% Contenido Reciente / Balance:** Publicaciones nuevas y de autores emergentes para asegurar visibilidad equitativa y dinamismo en la comunidad.
-- **Botón "Me interesa" y Contacto Directo:** Permite a compradores notificar interés al autor, compartiendo su perfil y habilitando mensajería/contacto directo para coordinar la adquisición.
+- **Botón "Me interesa" y Mensajería Privada (`/messages`):** Cuando un comprador presiona *"Me interesa"* en una fotografía, el sistema:
+  1. Comparte el perfil del interesado con el autor.
+  2. Genera una notificación en tiempo real.
+  3. Abre automáticamente un canal de **mensajería privada interna** entre ambos usuarios (con referencia a la foto) para acordar el precio, licenciamiento y entrega.
 
 ### 3. Motor de Búsqueda Flexible y Combinable (`/search`)
 Permite combinar simultáneamente:
@@ -123,9 +126,10 @@ Permite combinar simultáneamente:
 - Indicador de estado (leída / no leída) y botón "Marcar como leída".
 
 ### 6. Gestión de Colecciones y Favoritos (`/collections`)
-- Creación de colecciones personalizadas (ej. *Paisajes*, *Inspiración*, *Arquitectura*).
-- Privacidad estricta: las colecciones solo pueden ser vistas por su propietario.
-- Prevención de duplicados de la misma publicación en una colección.
+- **Guardar como Favorita con 1 clic:** Botón *"Guardar en Favoritos ⭐"* directo en el detalle de la foto, gestionando automáticamente la colección personal de favoritos del usuario sin duplicados.
+- **Creación de colecciones personalizadas:** El usuario puede crear colecciones ilimitadas (ej. *Paisajes*, *Ideas*, *Inspiración*).
+- **Privacidad estricta:** Las colecciones solo pueden ser vistas por su propietario.
+- **Prevención de duplicados:** Una misma publicación no puede agregarse dos veces a la misma colección.
 
 ---
 

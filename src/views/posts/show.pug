@@ -130,25 +130,31 @@ block content
               if currentUserOwnsPost
                 p.text-muted No puedes marcar interés en tu propia publicación.
               else if currentUserInterest
-                form(action=`/interests/${post.id}/delete` method="POST")
-                  button.button.button--soft(type="submit") Quitar me interesa
+                div(style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.5rem;")
+                  a.button.button--dark(href=`/messages/${post.user_id}?post_id=${post.id}`) Abrir chat privado con el autor 💬
+                  form(action=`/interests/${post.id}/delete` method="POST")
+                    button.button.button--soft(type="submit" style="width: 100%;") Quitar me interesa
               else
                 form(action="/interests" method="POST")
                   input(type="hidden" name="post_id" value=post.id)
-                  button.button.button--soft(type="submit") Me interesa
+                  button.button.button--dark(type="submit" style="width: 100%;") Me interesa adquirir esta foto
+
+              form(action=`/posts/${post.id}/favorite` method="POST" style="margin-top: 0.5rem;")
+                button.button.button--soft(type="submit" style="width: 100%;") Guardar en Favoritos ⭐
 
               if userCollections && userCollections.length
-                form.form-grid(action=`/collections/${userCollections[0].id}/items` method="POST")
+                form.form-grid(action=`/collections/${userCollections[0].id}/items` method="POST" style="margin-top: 0.5rem;")
                   input(type="hidden" name="post_id" value=post.id)
                   .form-field
-                    label(for="collection_id") Guardar en colección
+                    label(for="collection_id") O guardar en otra colección:
                     select#collection_id.form-select(name="collection_id" onchange="this.form.action='/collections/' + this.value + '/items'")
                       each collection in userCollections
                         option(value=collection.id)= collection.name
-                  button.button.button--ghost(type="submit") Agregar
+                  button.button.button--ghost(type="submit") Agregar a colección
               else
-                p.text-muted No tienes colecciones creadas todavía.
-                a.button.button--ghost(href="/collections/create") Crear colección
+                div(style="margin-top: 0.5rem;")
+                  p.text-muted(style="font-size: 0.85rem;") O crea colecciones personalizadas (Paisajes, Ideas, etc.):
+                  a.button.button--ghost.button--small(href="/collections/create") + Nueva colección
 
             .panel.page-section
               h3 Valoración

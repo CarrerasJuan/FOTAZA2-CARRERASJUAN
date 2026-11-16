@@ -13,6 +13,8 @@ header.navbar
       +navLink("/posts", "Publicaciones")
       +navLink("/collections", "Colecciones")
       +navLink("/interests", "Intereses")
+      if sessionUser
+        +navLink("/messages", "Mensajes")
 
     form.navbar__search(action="/search" method="GET")
       span.navbar__search-icon(aria-hidden="true") ⌕
@@ -36,6 +38,7 @@ header.navbar
             a.navbar__account-link(href=`/users/${sessionUser.id}`) Mi perfil
             a.navbar__account-link(href="/interests") Mis intereses
             a.navbar__account-link(href="/posts/following") Seguidos
+            a.navbar__account-link(href="/messages") Mensajes privados
             a.navbar__account-link(href="/notifications") Notificaciones
             if sessionUser.role === "validator"
               a.navbar__account-link(href="/validator") Validador

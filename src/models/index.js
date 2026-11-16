@@ -17,6 +17,7 @@ const { NotificationRating, initializeNotificationRating } = require("./Notifica
 const { NotificationFollow, initializeNotificationFollow } = require("./NotificationFollow");
 const { NotificationInterest, initializeNotificationInterest } = require("./NotificationInterest");
 const { NotificationReport, initializeNotificationReport } = require("./NotificationReport");
+const { Message, initializeMessage } = require("./Message");
 
 const initializeModels = () => {
     if (!User.sequelize) {
@@ -89,6 +90,10 @@ const initializeModels = () => {
 
     if (!NotificationReport.sequelize) {
         initializeNotificationReport(sequelize);
+    }
+
+    if (!Message.sequelize) {
+        initializeMessage(sequelize);
     }
 
     User.hasMany(Post, {
@@ -415,6 +420,31 @@ const initializeModels = () => {
         as: "report"
     });
 
+    Message.belongsTo(User, {
+        foreignKey: "sender_id",
+        as: "sender"
+    });
+
+    Message.belongsTo(User, {
+        foreignKey: "receiver_id",
+        as: "receiver"
+    });
+
+    Message.belongsTo(Post, {
+        foreignKey: "post_id",
+        as: "post"
+    });
+
+    User.hasMany(Message, {
+        foreignKey: "sender_id",
+        as: "sentMessages"
+    });
+
+    User.hasMany(Message, {
+        foreignKey: "receiver_id",
+        as: "receivedMessages"
+    });
+
     return {
         sequelize,
         User,
@@ -434,7 +464,8 @@ const initializeModels = () => {
         NotificationRating,
         NotificationFollow,
         NotificationInterest,
-        NotificationReport
+        NotificationReport,
+        Message
     };
 };
 

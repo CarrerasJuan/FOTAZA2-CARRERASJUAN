@@ -1,4 +1,4 @@
-const { Interest, Post, User, Media, Notification, NotificationInterest } = require("../models");
+const { Interest, Post, User, Media, Notification, NotificationInterest, Message } = require("../models");
 
 const parsePostId = (value) => {
     const parsedId = Number.parseInt(value, 10);
@@ -91,6 +91,16 @@ const create = async (req, res, next) => {
                 notification_id: notification.id,
                 interest_id: interest.id
             });
+
+            await Message.create({
+                sender_id: req.currentUser.id,
+                receiver_id: post.user_id,
+                post_id: post.id,
+                content: `¡Hola! Me interesa adquirir tu fotografía "${post.title}". ¿Podemos coordinar los detalles de compra y entrega?`,
+                created_at: now
+            });
+
+            return res.redirect(`/messages/${post.user_id}?post_id=${post.id}&success=${encodeURIComponent("Notificaste tu interés y se inició la conversación en la mensajería privada.")}`);
         }
 
         return res.redirect(`/posts/${post.id}`);

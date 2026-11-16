@@ -9,6 +9,7 @@ const notificationRoutes = require("./routes/notificationRoutes");
 const collectionRoutes = require("./routes/collectionRoutes");
 const validatorRoutes = require("./routes/validatorRoutes");
 const interestRoutes = require("./routes/interestRoutes");
+const messageRoutes = require("./routes/messageRoutes");
 const { notFoundHandler, errorHandler } = require("./middlewares/handleErrors");
 const { Post, User, Media, Tag, Rating } = require("./models");
 const { applyMediaVisibilityToPosts } = require("./utils/mediaVisibility");
@@ -163,6 +164,7 @@ app.use("/notifications", notificationRoutes);
 app.use("/collections", collectionRoutes);
 app.use("/validator", validatorRoutes);
 app.use("/interests", interestRoutes);
+app.use("/messages", messageRoutes);
 app.use(notFoundHandler);
 app.use(errorHandler);
 

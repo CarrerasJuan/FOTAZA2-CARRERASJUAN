@@ -1,0 +1,33 @@
+extends ../layouts/main
+
+block content
+  section.page-section
+    .panel
+      span.section-eyebrow Mensajería privada
+      h1 Mis conversaciones
+      p.section-description Espacio privado de comunicación entre usuarios para acordar compra, adquisición y licenciamiento de fotografías.
+
+  section.page-section
+    if conversations && conversations.length
+      .notice-list
+        each conv in conversations
+          article.notice-item(style="display: flex; justify-content: space-between; align-items: center; padding: 1.25rem;")
+            .notice-card__body(style="flex: 1;")
+              div(style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;")
+                if conv.partner.avatar_url
+                  img(src=conv.partner.avatar_url alt=conv.partner.username style="width: 36px; height: 36px; border-radius: 50%; object-fit: cover;")
+                else
+                  span.navbar__account-avatar(style="width: 36px; height: 36px; font-size: 1rem;")= conv.partner.username.charAt(0).toUpperCase()
+                div
+                  strong(style="font-size: 1.1rem;")= conv.partner.username
+                  if conv.post
+                    span.badge(style="margin-left: 0.5rem;") Por foto: #{conv.post.title}
+              p.text-muted(style="margin: 0.25rem 0;")= conv.lastMessage.content
+              span.text-muted(style="font-size: 0.8rem;")= new Date(conv.lastMessage.created_at).toLocaleString("es-AR")
+            div(style="margin-left: 1rem;")
+              a.button.button--dark.button--small(href=`/messages/${conv.partner.id}${conv.post ? '?post_id=' + conv.post.id : ''}`) Abrir chat 💬
+    else
+      .empty-state
+        h2 No tienes mensajes privados aún
+        p.text-muted Cuando manifiestes interés en una fotografía o un usuario se contacte contigo, tus conversaciones aparecerán aquí.
+        a.button.button--ghost(href="/posts") Explorar publicaciones

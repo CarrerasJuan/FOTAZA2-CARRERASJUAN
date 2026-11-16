@@ -4,6 +4,7 @@ const postWriteController = require("../controllers/postWriteController");
 const commentController = require("../controllers/commentController");
 const ratingController = require("../controllers/ratingController");
 const reportController = require("../controllers/reportController");
+const collectionController = require("../controllers/collectionController");
 const requireSession = require("../middlewares/requireSession");
 const { uploadPostImage } = require("../middlewares/postImageUpload");
 
@@ -20,6 +21,7 @@ router.post("/:id(\\d+)/comments/:commentId(\\d+)/reports", requireSession, repo
 router.post("/:id(\\d+)/toggle-comments", requireSession, postController.toggleComments);
 router.post("/:id(\\d+)/ratings", requireSession, ratingController.ratePost);
 router.post("/:id(\\d+)/reports", requireSession, reportController.reportPost);
+router.post("/:id(\\d+)/favorite", requireSession, collectionController.favoritePost);
 router.get("/:id(\\d+)/edit", requireSession, postController.showEditForm);
 router.post("/:id(\\d+)/edit", requireSession, uploadPostImage, postWriteController.update);
 router.post("/:id(\\d+)/delete", requireSession, postController.remove);

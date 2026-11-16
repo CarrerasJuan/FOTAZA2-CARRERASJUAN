@@ -1,0 +1,46 @@
+extends ../layouts/main
+
+block content
+  section.page-section
+    .panel
+      .section-head(style="display: flex; justify-content: space-between; align-items: center;")
+        div
+          span.section-eyebrow Conversación privada
+          h1= `Chat con ${targetUser.username}`
+          p.text-muted= `Acuerdo directo entre usuarios para coordinar compra o licenciamiento.`
+        a.button.button--ghost(href="/messages") ← Volver a conversaciones
+
+      if successMessage
+        .alert(style="background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; padding:0.75rem 1rem; border-radius:6px; margin-top:1rem;")= successMessage
+
+      if relatedPost
+        .panel(style="background: #f1f5f9; padding: 1rem; margin-top: 1rem; border-radius: 8px; display: flex; gap: 1rem; align-items: center;")
+          if relatedPost.media && relatedPost.media.length
+            img(src=relatedPost.media[0].url alt=relatedPost.title style="width: 80px; height: 60px; object-fit: cover; border-radius: 4px;")
+          div
+            strong Publicación de referencia:
+            h3(style="margin: 0.25rem 0;")= relatedPost.title
+            a.button.button--soft.button--small(href=`/posts/${relatedPost.id}`) Ver detalle de la foto
+
+  section.page-section
+    .panel
+      .chat-box(style="display: flex; flex-direction: column; gap: 1rem; max-height: 450px; overflow-y: auto; padding: 1rem; background: #fafafa; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 1.5rem;")
+        if messages && messages.length
+          each msg in messages
+            - const isMine = msg.sender_id === sessionUser.id
+            div(style=`display: flex; flex-direction: column; align-self: ${isMine ? 'flex-end' : 'flex-start'}; max-width: 75%;`)
+              div(style=`background: ${isMine ? '#1e293b' : '#ffffff'}; color: ${isMine ? '#ffffff' : '#0f172a'}; border: ${isMine ? 'none' : '1px solid #cbd5e1'}; padding: 0.75rem 1rem; border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.05);`)
+                p(style="margin: 0; white-space: pre-wrap; font-size: 0.95rem;")= msg.content
+              span.text-muted(style=`font-size: 0.75rem; margin-top: 0.25rem; align-self: ${isMine ? 'flex-end' : 'flex-start'};`)= new Date(msg.created_at).toLocaleTimeString("es-AR", { hour: '2-digit', minute: '2-digit' })
+        else
+          .empty-state(style="padding: 2rem;")
+            p No hay mensajes previos en esta conversación. Escribe el primer mensaje a continuación.
+
+      form.form-grid(action=`/messages/${targetUser.id}` method="POST")
+        if relatedPost
+          input(type="hidden" name="post_id" value=relatedPost.id)
+        .form-field
+          label(for="content") Escribir mensaje privado
+          textarea#content.form-textarea(name="content" rows="3" placeholder="Hola, ¿cómo coordinamos el precio y la entrega de la foto?" required)
+        .inline-actions
+          button.button.button--dark(type="submit") Enviar mensaje ✉️
