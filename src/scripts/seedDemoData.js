@@ -72,6 +72,30 @@ const seedDemoData = async () => {
             updated_at: "2026-05-20 10:30:00"
         }, { transaction });
 
+        await User.create({
+            username: "ana_fotaza",
+            email: "ana.fotaza@example.com",
+            password: "fotaza123",
+            biography: "Autora de pruebas para navegación general del sistema.",
+            avatar_url: "https://i.pravatar.cc/300?img=32",
+            role: "regular",
+            status: "active",
+            created_at: "2026-05-20 10:00:00",
+            updated_at: "2026-05-20 10:00:00"
+        }, { transaction });
+
+        await User.create({
+            username: "validador_fotaza",
+            email: "validador.fotaza@example.com",
+            password: "validator123",
+            biography: "Usuario de prueba con rol de validador de contenidos.",
+            avatar_url: "https://i.pravatar.cc/300?img=12",
+            role: "validator",
+            status: "active",
+            created_at: "2026-05-20 10:05:00",
+            updated_at: "2026-05-20 10:05:00"
+        }, { transaction });
+
         const postAtardecer = await Post.create({
             user_id: ana.id,
             title: "Atardecer en la costa",
