@@ -194,8 +194,7 @@ app.get("/", async (req, res, next) => {
         res.render("index", {
             title: "Inicio",
             featuredPosts: visibleFeaturedPosts,
-            featuredTags,
-            balanceCriteria: "Criterio de balance en Home: 50% de publicaciones destacadas por alta valoración (promedio ≥ 3.5 y al menos 2 votos) y 50% de publicaciones recientes para dar visibilidad equilibrada a toda la comunidad."
+            featuredTags
         });
     } catch (error) {
         next(error);
