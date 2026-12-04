@@ -1,4 +1,4 @@
-const { Post, Comment, Notification, NotificationComment } = require("../models");
+const { Post, Comment, Report, Notification, NotificationComment, NotificationReport } = require("../models");
 
 const parsePostId = (value) => {
     const parsedId = Number.parseInt(value, 10);
@@ -152,6 +152,44 @@ const remove = async (req, res, next) => {
             }
 
             return res.status(403).json(payload);
+        }
+
+        const commentReports = await Report.findAll({
+            where: {
+                comment_id: comment.id
+            },
+            attributes: ["id"]
+        });
+        const commentReportIds = commentReports.map((report) => report.id);
+
+        if (commentReportIds.length) {
+            const reportNotificationLinks = await NotificationReport.findAll({
+                where: {
+                    report_id: commentReportIds
+                },
+                attributes: ["notification_id"]
+            });
+            const reportNotificationIds = reportNotificationLinks.map((link) => link.notification_id);
+
+            await NotificationReport.destroy({
+                where: {
+                    report_id: commentReportIds
+                }
+            });
+
+            if (reportNotificationIds.length) {
+                await Notification.destroy({
+                    where: {
+                        id: reportNotificationIds
+                    }
+                });
+            }
+
+            await Report.destroy({
+                where: {
+                    id: commentReportIds
+                }
+            });
         }
 
         const notificationLinks = await NotificationComment.findAll({

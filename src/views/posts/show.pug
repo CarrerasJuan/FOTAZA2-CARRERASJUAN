@@ -71,6 +71,16 @@ block content
                   .detail-card__watermark-grid(aria-hidden="true")
                     each _ in [1, 2, 3, 4, 5, 6]
                       span.detail-card__watermark= watermarkLabel
+              if post.visibleMedia && post.visibleMedia.length > 1
+                .grid(style="display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:0.75rem; margin-top:0.75rem;")
+                  each extraMedia in post.visibleMedia.slice(1)
+                    if extraMedia.type === "image"
+                      .detail-card__media-frame(style="border-radius:8px; overflow:hidden;")
+                        img(src=extraMedia.url alt=displayTitle style="width:100%; height:120px; object-fit:cover;")
+                        if watermarkLabel
+                          .detail-card__watermark-grid(aria-hidden="true")
+                            each _ in [1, 2]
+                              span.detail-card__watermark(style="font-size:0.7rem;")= watermarkLabel
             else if post.isMediaRestrictedForAnonymous
               .media-guard.media-guard--soft.media-guard--detail
                 span.media-guard__eyebrow Vista limitada
@@ -79,11 +89,16 @@ block content
           .detail-card__content
             if formError
               .alert= formError
+            if formSuccess
+              .alert(style="background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; padding:0.75rem 1rem; border-radius:6px; margin-bottom:1rem;")= formSuccess
             h1.detail-card__title= displayTitle
             .detail-meta
               span= post.user ? `Por ${post.user.username}` : "Sin usuario"
               span= post.status === "active" ? "Publicación activa" : `Estado: ${post.status}`
               span= post.comments_enabled ? "Comentarios abiertos" : "Comentarios cerrados"
+              if currentUserOwnsPost
+                form(action=`/posts/${post.id}/toggle-comments` method="POST" style="display:inline-block; margin-left:0.5rem;")
+                  button.button.button--ghost.button--small(type="submit")= post.comments_enabled ? "Cerrar comentarios" : "Reabrir comentarios"
             if displayLicense
               .badge-row
                 span.badge Licencia: #{displayLicense}
@@ -137,8 +152,10 @@ block content
               if currentUserOwnsPost
                 p.text-muted No puedes marcar interés en tu propia publicación.
               else if currentUserInterest
-                form(action=`/interests/${post.id}/delete` method="POST")
-                  button.button.button--soft(type="submit") Quitar me interesa
+                div(style="display:flex; flex-direction:column; gap:0.5rem;")
+                  a.button.button--dark(href=`/interests/${currentUserInterest.id}/chat`) Abrir chat privado con el autor 💬
+                  form(action=`/interests/${post.id}/delete` method="POST")
+                    button.button.button--soft(type="submit" style="width:100%;") Quitar me interesa
               else
                 form.form-grid(action="/interests" method="POST")
                   input(type="hidden" name="post_id" value=post.id)
@@ -146,6 +163,9 @@ block content
                     label(for="interest-message") Mensaje (opcional)
                     textarea#interest-message.form-textarea(name="message" rows="2" placeholder="Dejá un mensaje al autor...")
                   button.button.button--soft(type="submit") Me interesa
+
+              form(action=`/posts/${post.id}/favorite` method="POST" style="margin-top:0.5rem;")
+                button.button.button--soft(type="submit" style="width:100%;") Guardar en Favoritos ⭐
 
               if userCollections && userCollections.length
                 form.form-grid(action=`/collections/${userCollections[0].id}/items` method="POST")
@@ -196,10 +216,16 @@ block content
                 form.form-grid(action=`/posts/${post.id}/reports` method="POST")
                   .form-field
                     label(for="reason") Motivo
-                    input#reason.form-input(type="text" name="reason" maxlength="100" required)
+                    select#reason.form-select(name="reason" required)
+                      option(value="" disabled selected) — Seleccionar motivo —
+                      option(value="Contenido inapropiado") Contenido inapropiado
+                      option(value="Violación de copyright") Violación de copyright
+                      option(value="Spam o publicidad") Spam o publicidad
+                      option(value="Lenguaje o temática ofensiva") Lenguaje o temática ofensiva
+                      option(value="Otro") Otro
                   .form-field
-                    label(for="description") Descripción
-                    textarea#description.form-textarea(name="description")
+                    label(for="description") Descripción / Justificación
+                    textarea#description.form-textarea(name="description" required placeholder="Explicá brevemente el motivo de la denuncia")
                   button.button.button--ghost(type="submit") Enviar denuncia
           else
             p.text-muted Iniciá sesión para valorar, denunciar, guardar intereses o agregar esta publicación a una colección.
@@ -213,14 +239,44 @@ block content
         if post.comments && post.comments.length
           .comment-list(data-comment-list)
             each comment in post.comments
-              article.comment-item(data-comment-item)
-                strong= comment.user ? comment.user.username : "Usuario"
-                p.text-muted= comment.content ? String(comment.content).replace(/<[^>]*>/g, '') : ''
+              article.comment-item(data-comment-item style="margin-bottom: 1.25rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border-color, #e2e8f0);")
+                div(style="display: flex; justify-content: space-between; align-items: baseline;")
+                  strong= comment.user ? comment.user.username : "Usuario"
+                  span.text-muted(style="font-size: 0.8rem;")= new Date(comment.created_at).toLocaleString("es-AR")
+                p(style="margin: 0.5rem 0;")= comment.content ? String(comment.content).replace(/<[^>]*>/g, '') : ''
+
+                if currentUserOwnsPost && comment.reports && comment.reports.length
+                  .alert(style="background:#fef2f2; color:#991b1b; border:1px solid #fecaca; padding:0.5rem 0.75rem; border-radius:6px; font-size:0.85rem; margin:0.5rem 0;")
+                    strong ⚠️ Denuncias registradas sobre este comentario (#{comment.reports.length}):
+                    ul(style="margin:0.25rem 0 0 1rem; padding:0;")
+                      each cr in comment.reports
+                        li Motivo: #{cr.reason} #{cr.description ? `("${cr.description}")` : ""}
+
                 - const canDeleteComment = sessionUser && (sessionUser.id === comment.user_id || sessionUser.id === post.user_id || sessionUser.role === 'validator')
-                if canDeleteComment
-                  form.comment-item__actions(action=`/posts/${post.id}/comments/${comment.id}/delete` method="POST" data-comment-delete-form)
-                    input(type="hidden" name="redirect_to" value=`/posts/${post.id}`)
-                    button.button.button--ghost.button--small(type="submit") Eliminar comentario
+                .inline-actions(style="gap: 0.5rem; margin-top: 0.5rem;")
+                  if canDeleteComment
+                    form.comment-item__actions(action=`/posts/${post.id}/comments/${comment.id}/delete` method="POST" data-comment-delete-form style="display:inline;")
+                      input(type="hidden" name="redirect_to" value=`/posts/${post.id}`)
+                      button.button.button--ghost.button--small(type="submit") Eliminar comentario
+
+                  if sessionUser && sessionUser.id !== comment.user_id && comment.user_id !== post.user_id
+                    if comment.isReportedByCurrentUser
+                      span.text-muted(style="font-size:0.85rem;") Ya denunciaste este comentario
+                    else
+                      details(style="display:inline-block; font-size:0.85rem;")
+                        summary.button.button--soft.button--small(style="cursor:pointer;") Denunciar comentario
+                        form.form-grid(action=`/posts/${post.id}/comments/${comment.id}/reports` method="POST" style="margin-top:0.5rem; background:#fff; padding:0.75rem; border:1px solid #e2e8f0; border-radius:6px;")
+                          .form-field
+                            label Motivo de denuncia
+                            select.form-input(name="reason" required)
+                              option(value="Contenido inapropiado") Contenido inapropiado
+                              option(value="Spam") Spam o publicidad
+                              option(value="Lenguaje ofensivo") Lenguaje ofensivo
+                              option(value="Otro") Otro
+                          .form-field
+                            label Justificación (opcional)
+                            input.form-input(type="text" name="description" placeholder="Explicación breve")
+                          button.button.button--ghost.button--small(type="submit") Confirmar denuncia
         else
           .empty-state(data-comment-empty-state)
             p No hay comentarios registrados por el momento.

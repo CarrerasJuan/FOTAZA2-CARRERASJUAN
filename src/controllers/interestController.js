@@ -1,4 +1,4 @@
-const { Interest, Post, User, Media, Notification, NotificationInterest, sequelize } = require("../models");
+const { Interest, Message, Post, User, Media, Notification, NotificationInterest, sequelize } = require("../models");
 
 const parsePostId = (value) => {
     const parsedId = Number.parseInt(value, 10);
@@ -143,6 +143,11 @@ const remove = async (req, res, next) => {
                 where: { id: notificationLink.notification_id }
             });
         }
+
+        // Eliminar mensajes asociados al interés antes de borrar el interés
+        await Message.destroy({
+            where: { interest_id: interest.id }
+        });
 
         await interest.destroy();
 

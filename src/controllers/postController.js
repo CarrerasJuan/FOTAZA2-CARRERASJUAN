@@ -8,6 +8,7 @@ const {
     Report,
     Collection,
     Interest,
+    Message,
     Tag,
     PostTag,
     Follow,
@@ -16,15 +17,9 @@ const {
     NotificationComment,
     NotificationRating,
     NotificationReport,
-    NotificationInterest,
-    sequelize
+    NotificationInterest
 } = require("../models");
 const { applyMediaVisibilityToPost, applyMediaVisibilityToPosts } = require("../utils/mediaVisibility");
-const {
-    isSupabaseStorageConfigured,
-    uploadPostImage: uploadPostImageToStorage,
-    removePostImage
-} = require("../services/mediaStorageService");
 const postWriteController = require("./postWriteController");
 
 const parsePostId = (value) => {
@@ -37,92 +32,15 @@ const parseTagId = (value) => {
     return Number.isInteger(parsedId) && parsedId > 0 ? parsedId : null;
 };
 
-const normalizeTagNames = (rawTags) => {
-    if (!rawTags) {
-        return [];
-    }
-
-    const uniqueTags = new Map();
-
-    rawTags
-        .split(",")
-        .map((tag) => tag.trim())
-        .filter(Boolean)
-        .forEach((tag) => {
-            const normalizedKey = tag.toLowerCase();
-
-            if (!uniqueTags.has(normalizedKey)) {
-                uniqueTags.set(normalizedKey, tag);
-            }
-        });
-
-    return Array.from(uniqueTags.values());
-};
-
-const syncPostTags = async (postId, rawTags, transaction = null) => {
-    const tagNames = normalizeTagNames(rawTags);
-
-    await PostTag.destroy({
-        where: {
-            post_id: postId
-        },
-        transaction
-    });
-
-    for (const tagName of tagNames) {
-        let tag = await Tag.findOne({
-            where: {
-                name: {
-                    [Op.iLike]: tagName
-                }
-            },
-            transaction
-        });
-
-        if (!tag) {
-            tag = await Tag.create({
-                name: tagName,
-                created_at: new Date()
-            }, { transaction });
-        }
-
-        await PostTag.findOrCreate({
-            where: {
-                post_id: postId,
-                tag_id: tag.id
-            },
-            defaults: {
-                post_id: postId,
-                tag_id: tag.id
-            },
-            transaction
-        });
-    }
-};
-
-const hasInvalidTagLength = (rawTags) => normalizeTagNames(rawTags).some((tag) => tag.length > 50);
-
 const ACTIVE_REPORT_STATUSES = ["pending", "active"];
 const DEFAULT_MEDIA_LICENSE = "standard";
-const MAX_MEDIA_LICENSE_LENGTH = 30;
-const MAX_WATERMARK_LENGTH = 100;
 const PRESET_MEDIA_LICENSES = new Set(["standard", "copyright", "cc-by", "cc-by-nc", "public-domain"]);
-
-const normalizeMediaLicense = (licenseOption, customLicense) => {
-    const trimmedCustomLicense = customLicense ? customLicense.trim() : "";
-    const trimmedLicenseOption = licenseOption ? licenseOption.trim() : "";
-
-    if (trimmedCustomLicense) {
-        return trimmedCustomLicense;
-    }
-
-    return trimmedLicenseOption || DEFAULT_MEDIA_LICENSE;
-};
 
 const getActiveReportCount = async (postId) => {
     return Report.count({
         where: {
             post_id: postId,
+            comment_id: null,
             status: {
                 [Op.in]: ACTIVE_REPORT_STATUSES
             }
@@ -138,6 +56,61 @@ const deletePostDependencies = async (postId) => {
         attributes: ["id"]
     });
     const commentIds = comments.map((comment) => comment.id);
+
+    const reportWhereConditions = [{ post_id: postId }];
+    if (commentIds.length) {
+        reportWhereConditions.push({
+            comment_id: {
+                [Op.in]: commentIds
+            }
+        });
+    }
+
+    const reports = await Report.findAll({
+        where: {
+            [Op.or]: reportWhereConditions
+        },
+        attributes: ["id"]
+    });
+    const reportIds = reports.map((report) => report.id);
+
+    if (reportIds.length) {
+        const notificationReportRows = await NotificationReport.findAll({
+            where: {
+                report_id: {
+                    [Op.in]: reportIds
+                }
+            },
+            attributes: ["notification_id"]
+        });
+        const notificationIds = notificationReportRows.map((row) => row.notification_id);
+
+        await NotificationReport.destroy({
+            where: {
+                report_id: {
+                    [Op.in]: reportIds
+                }
+            }
+        });
+
+        if (notificationIds.length) {
+            await Notification.destroy({
+                where: {
+                    id: {
+                        [Op.in]: notificationIds
+                    }
+                }
+            });
+        }
+
+        await Report.destroy({
+            where: {
+                id: {
+                    [Op.in]: reportIds
+                }
+            }
+        });
+    }
 
     if (commentIds.length) {
         const notificationCommentRows = await NotificationComment.findAll({
@@ -223,52 +196,6 @@ const deletePostDependencies = async (postId) => {
         });
     }
 
-    const reports = await Report.findAll({
-        where: {
-            post_id: postId
-        },
-        attributes: ["id"]
-    });
-    const reportIds = reports.map((report) => report.id);
-
-    if (reportIds.length) {
-        const notificationReportRows = await NotificationReport.findAll({
-            where: {
-                report_id: {
-                    [Op.in]: reportIds
-                }
-            },
-            attributes: ["notification_id"]
-        });
-        const notificationIds = notificationReportRows.map((row) => row.notification_id);
-
-        await NotificationReport.destroy({
-            where: {
-                report_id: {
-                    [Op.in]: reportIds
-                }
-            }
-        });
-
-        if (notificationIds.length) {
-            await Notification.destroy({
-                where: {
-                    id: {
-                        [Op.in]: notificationIds
-                    }
-                }
-            });
-        }
-
-        await Report.destroy({
-            where: {
-                id: {
-                    [Op.in]: reportIds
-                }
-            }
-        });
-    }
-
     const interests = await Interest.findAll({
         where: {
             post_id: postId
@@ -278,6 +205,14 @@ const deletePostDependencies = async (postId) => {
     const interestIds = interests.map((interest) => interest.id);
 
     if (interestIds.length) {
+        await Message.destroy({
+            where: {
+                interest_id: {
+                    [Op.in]: interestIds
+                }
+            }
+        });
+
         const notificationInterestRows = await NotificationInterest.findAll({
             where: {
                 interest_id: {
@@ -361,47 +296,6 @@ const buildCreateValues = (overrides = {}) => {
         license_custom: overrides.license_custom ?? "",
         watermark_text: overrides.watermark_text ?? "",
         tags: overrides.tags ?? ""
-    };
-};
-
-const buildPostFormValuesFromRequest = (req) => {
-    return {
-        title: req.body.title ? req.body.title.trim() : "",
-        description: req.body.description ? req.body.description.trim() : "",
-        media_url: req.body.media_url ? req.body.media_url.trim() : "",
-        license_option: req.body.license_option ? req.body.license_option.trim() : DEFAULT_MEDIA_LICENSE,
-        license_custom: req.body.license_custom ? req.body.license_custom.trim() : "",
-        watermark_text: req.body.watermark_text ? req.body.watermark_text.trim() : "",
-        tags: req.body.tags ? req.body.tags.trim() : "",
-        comments_enabled: req.body.comments_enabled === "on"
-    };
-};
-
-const renderCreateFormWithError = (res, error, values, statusCode = 400) => {
-    return res.status(statusCode).render("posts/create", {
-        title: "Crear publicación",
-        error,
-        values: buildCreateValues(values)
-    });
-};
-
-const resolveMediaSource = async (req) => {
-    if (req.file) {
-        if (!isSupabaseStorageConfigured()) {
-            throw new Error("La subida de imágenes requiere configurar Supabase Storage en el servidor.");
-        }
-
-        return uploadPostImageToStorage({
-            file: req.file,
-            userId: req.currentUser.id
-        });
-    }
-
-    const manualUrl = req.body.media_url ? req.body.media_url.trim() : "";
-
-    return {
-        publicUrl: manualUrl || null,
-        storagePath: null
     };
 };
 
@@ -517,7 +411,7 @@ const show = async (req, res, next) => {
                 {
                     model: Report,
                     as: "reports",
-                    attributes: ["id", "reporter_id", "reason", "status", "created_at"]
+                    attributes: ["id", "reporter_id", "comment_id", "reason", "status", "created_at"]
                 },
                 {
                     model: Tag,
@@ -546,17 +440,42 @@ const show = async (req, res, next) => {
         const currentUserRating = req.currentUser
             ? ratings.find((rating) => rating.user_id === req.currentUser.id) || null
             : null;
-        const totalReports = post.reports ? post.reports.length : 0;
-        const hasActiveReports = post.reports
-            ? post.reports.some((report) => ACTIVE_REPORT_STATUSES.includes(report.status))
-            : false;
+        const postLevelReports = (post.reports || []).filter((report) => !report.comment_id);
+        const totalReports = postLevelReports.length;
+        const hasActiveReports = postLevelReports.some((report) => ACTIVE_REPORT_STATUSES.includes(report.status));
         const currentUserOwnsPost = Boolean(req.currentUser && post.user_id === req.currentUser.id);
         const currentUserCanRate = Boolean(req.currentUser && !currentUserOwnsPost && !currentUserRating);
         const currentUserCanReport = Boolean(
             req.currentUser
             && !currentUserOwnsPost
-            && !(post.reports || []).some((report) => report.reporter_id === req.currentUser.id && ACTIVE_REPORT_STATUSES.includes(report.status))
+            && !postLevelReports.some((report) => report.reporter_id === req.currentUser.id && ACTIVE_REPORT_STATUSES.includes(report.status))
         );
+
+        const commentReports = await Report.findAll({
+            where: {
+                post_id: post.id,
+                comment_id: { [Op.ne]: null },
+                status: { [Op.in]: ACTIVE_REPORT_STATUSES }
+            },
+            attributes: ["id", "comment_id", "reporter_id", "reason", "description", "created_at"]
+        });
+
+        const commentReportsMap = {};
+        for (const cr of commentReports) {
+            if (!commentReportsMap[cr.comment_id]) {
+                commentReportsMap[cr.comment_id] = [];
+            }
+            commentReportsMap[cr.comment_id].push(cr);
+        }
+
+        if (post.comments) {
+            post.comments.forEach((c) => {
+                c.reports = commentReportsMap[c.id] || [];
+                c.isReportedByCurrentUser = req.currentUser
+                    ? (commentReportsMap[c.id] || []).some((r) => r.reporter_id === req.currentUser.id)
+                    : false;
+            });
+        }
 
         const userCollections = req.currentUser
             ? await Collection.findAll({
@@ -590,6 +509,7 @@ const show = async (req, res, next) => {
             userCollections,
             currentUserInterest,
             formError: req.query.error || null,
+            formSuccess: req.query.success || null,
             currentUserOwnsPost,
             currentUserCanRate,
             currentUserCanReport,
@@ -650,129 +570,7 @@ const followingFeed = async (req, res, next) => {
     }
 };
 
-const create = async (req, res, next) => {
-    const values = buildPostFormValuesFromRequest(req);
-    const license = normalizeMediaLicense(values.license_option, values.license_custom);
-    const hasMediaSource = Boolean(values.media_url || req.file);
-    let uploadedMedia = null;
-    let transaction = null;
-
-    try {
-        if (req.fileUploadErrorMessage) {
-            return renderCreateFormWithError(res, req.fileUploadErrorMessage, values);
-        }
-
-        if (!values.title) {
-            return res.status(400).render("posts/create", {
-                title: "Crear publicación",
-                error: "El título es obligatorio.",
-                values: {
-                    title,
-                    description,
-                    comments_enabled: comments_enabled === "on",
-                    media_url,
-                    license_option,
-                    license_custom,
-                    watermark_text,
-                    tags
-                }
-            });
-        }
-
-        if (hasInvalidTagLength(tags)) {
-            return res.status(400).render("posts/create", {
-                title: "Crear publicación",
-                error: "Cada tag debe tener como máximo 50 caracteres.",
-                values: {
-                    title,
-                    description,
-                    comments_enabled: comments_enabled === "on",
-                    media_url,
-                    license_option,
-                    license_custom,
-                    watermark_text,
-                    tags
-                }
-            });
-        }
-
-        if (media_url && license.length > MAX_MEDIA_LICENSE_LENGTH) {
-            return res.status(400).render("posts/create", {
-                title: "Crear publicación",
-                error: "La licencia no puede superar los 30 caracteres.",
-                values: {
-                    title,
-                    description,
-                    comments_enabled: comments_enabled === "on",
-                    media_url,
-                    license_option,
-                    license_custom,
-                    watermark_text,
-                    tags
-                }
-            });
-        }
-
-        if (media_url && watermark_text.length > MAX_WATERMARK_LENGTH) {
-            return res.status(400).render("posts/create", {
-                title: "Crear publicación",
-                error: "La marca de agua no puede superar los 100 caracteres.",
-                values: {
-                    title,
-                    description,
-                    comments_enabled: comments_enabled === "on",
-                    media_url,
-                    license_option,
-                    license_custom,
-                    watermark_text,
-                    tags
-                }
-            });
-        }
-
-        const now = new Date();
-
-        const post = await Post.create({
-            user_id: req.currentUser.id,
-            title,
-            description: description || null,
-            comments_enabled: comments_enabled === "on",
-            status: "active",
-            created_at: now,
-            updated_at: now
-        });
-
-        if (media_url && media_url.trim()) {
-            await Media.create({
-                post_id: post.id,
-                type: "image",
-                url: media_url.trim(),
-                license,
-                watermark_text: watermark_text || null,
-                created_at: now
-            });
-        }
-
-        await syncPostTags(post.id, tags);
-
-        return res.redirect(`/posts/${post.id}`);
-    } catch (error) {
-        return res.status(400).render("posts/create", {
-            title: "Crear publicación",
-            error: "No se pudo crear la publicación. Verificá los datos ingresados.",
-            values: {
-                title,
-                description,
-                comments_enabled: comments_enabled === "on",
-                media_url,
-                license_option,
-                license_custom,
-                watermark_text,
-                tags
-            }
-        });
-    }
-};
+const create = postWriteController.create;
 
 const showEditForm = async (req, res, next) => {
     try {
@@ -835,189 +633,7 @@ const showEditForm = async (req, res, next) => {
     }
 };
 
-const update = async (req, res, next) => {
-    const title = req.body.title ? req.body.title.trim() : "";
-    const description = req.body.description ? req.body.description.trim() : "";
-    const media_url = req.body.media_url ? req.body.media_url.trim() : "";
-    const license_option = req.body.license_option ? req.body.license_option.trim() : DEFAULT_MEDIA_LICENSE;
-    const license_custom = req.body.license_custom ? req.body.license_custom.trim() : "";
-    const license = normalizeMediaLicense(license_option, license_custom);
-    const watermark_text = req.body.watermark_text ? req.body.watermark_text.trim() : "";
-    const tags = req.body.tags ? req.body.tags.trim() : "";
-    const comments_enabled = req.body.comments_enabled;
-
-    try {
-        const postId = parsePostId(req.params.id);
-
-        if (!postId) {
-            return res.status(404).render("posts/show", {
-                title: "Publicación no encontrada",
-                post: null
-            });
-        }
-
-        const post = await Post.findByPk(postId, {
-            include: [
-                {
-                    model: Media,
-                    as: "media"
-                },
-                {
-                    model: Tag,
-                    as: "tags",
-                    attributes: ["id", "name"],
-                    through: {
-                        attributes: []
-                    }
-                }
-            ]
-        });
-
-        if (!post) {
-            return res.status(404).render("posts/show", {
-                title: "Publicación no encontrada",
-                post: null
-            });
-        }
-
-        if (post.user_id !== req.currentUser.id) {
-            return res.status(403).json({
-                message: "No tienes permisos para editar esta publicación."
-            });
-        }
-
-        const activeReportCount = await getActiveReportCount(post.id);
-
-        if (activeReportCount > 0) {
-            return res.redirect(`/posts/${post.id}?error=${encodeURIComponent("No puedes editar esta publicación porque tiene denuncias activas.")}`);
-        }
-
-        if (!title) {
-            return res.status(400).render("posts/edit", {
-                title: "Editar publicación",
-                error: "El título es obligatorio.",
-                post,
-                values: buildEditValues(post, {
-                    title,
-                    description,
-                    comments_enabled: comments_enabled === "on",
-                    media_url,
-                    license_option,
-                    license_custom,
-                    watermark_text,
-                    tags
-                })
-            });
-        }
-
-        if (hasInvalidTagLength(tags)) {
-            return res.status(400).render("posts/edit", {
-                title: "Editar publicación",
-                error: "Cada tag debe tener como máximo 50 caracteres.",
-                post,
-                values: buildEditValues(post, {
-                    title,
-                    description,
-                    comments_enabled: comments_enabled === "on",
-                    media_url,
-                    license_option,
-                    license_custom,
-                    watermark_text,
-                    tags
-                })
-            });
-        }
-
-        if (media_url && license.length > MAX_MEDIA_LICENSE_LENGTH) {
-            return res.status(400).render("posts/edit", {
-                title: "Editar publicación",
-                error: "La licencia no puede superar los 30 caracteres.",
-                post,
-                values: buildEditValues(post, {
-                    title,
-                    description,
-                    comments_enabled: comments_enabled === "on",
-                    media_url,
-                    license_option,
-                    license_custom,
-                    watermark_text,
-                    tags
-                })
-            });
-        }
-
-        if (media_url && watermark_text.length > MAX_WATERMARK_LENGTH) {
-            return res.status(400).render("posts/edit", {
-                title: "Editar publicación",
-                error: "La marca de agua no puede superar los 100 caracteres.",
-                post,
-                values: buildEditValues(post, {
-                    title,
-                    description,
-                    comments_enabled: comments_enabled === "on",
-                    media_url,
-                    license_option,
-                    license_custom,
-                    watermark_text,
-                    tags
-                })
-            });
-        }
-
-        await post.update({
-            title,
-            description: description || null,
-            comments_enabled: comments_enabled === "on"
-        });
-
-        const currentMedia = post.media && post.media.length ? post.media[0] : null;
-        const trimmedMediaUrl = media_url;
-
-        if (trimmedMediaUrl) {
-            if (currentMedia) {
-                await currentMedia.update({
-                    url: trimmedMediaUrl,
-                    license,
-                    watermark_text: watermark_text || null
-                });
-            } else {
-                const now = new Date();
-                await Media.create({
-                    post_id: post.id,
-                    type: "image",
-                    url: trimmedMediaUrl,
-                    license,
-                    watermark_text: watermark_text || null,
-                    created_at: now
-                });
-            }
-        } else if (currentMedia) {
-            await currentMedia.destroy();
-        }
-
-        await syncPostTags(post.id, tags);
-
-        return res.redirect(`/posts/${post.id}`);
-    } catch (error) {
-        return res.status(400).render("posts/edit", {
-            title: "Editar publicación",
-            error: "No se pudo actualizar la publicación. Verificá los datos ingresados.",
-            post: {
-                id: req.params.id
-            },
-            values: {
-                title,
-                description,
-                comments_enabled: comments_enabled === "on",
-                media_url,
-                license_option,
-                license_custom,
-                watermark_text,
-                tags
-            }
-        });
-    }
-};
+const update = postWriteController.update;
 
 const remove = async (req, res, next) => {
     try {
@@ -1037,6 +653,7 @@ const remove = async (req, res, next) => {
                     as: "reports",
                     attributes: ["id", "status"],
                     where: {
+                        comment_id: null,
                         status: {
                             [Op.in]: ACTIVE_REPORT_STATUSES
                         }
@@ -1139,14 +756,46 @@ const showByTag = async (req, res, next) => {
     }
 };
 
+const toggleComments = async (req, res, next) => {
+    try {
+        const postId = parsePostId(req.params.id);
+        if (!postId) {
+            return res.redirect("/posts");
+        }
+
+        const post = await Post.findByPk(postId);
+        if (!post) {
+            return res.redirect("/posts");
+        }
+
+        if (post.user_id !== req.currentUser.id) {
+            return res.redirect(`/posts/${post.id}?error=${encodeURIComponent("Solo el autor puede cambiar el estado de los comentarios.")}`);
+        }
+
+        const nextCommentsState = !post.comments_enabled;
+        await post.update({
+            comments_enabled: nextCommentsState,
+            updated_at: new Date()
+        });
+
+        const msg = nextCommentsState
+            ? "Comentarios reabiertos para esta publicación."
+            : "Comentarios cerrados para esta publicación.";
+        return res.redirect(`/posts/${post.id}?success=${encodeURIComponent(msg)}`);
+    } catch (error) {
+        return next(error);
+    }
+};
+
 module.exports = {
     index,
     show,
     showCreateForm,
     followingFeed,
-    create: postWriteController.create,
+    create,
     showEditForm,
-    update: postWriteController.update,
+    update,
     remove,
-    showByTag
+    showByTag,
+    toggleComments
 };

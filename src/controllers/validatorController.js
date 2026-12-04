@@ -15,12 +15,13 @@ const getDashboardData = async () => {
             post_id: {
                 [Op.ne]: null
             },
+            comment_id: null,
             status: {
                 [Op.in]: ACTIVE_REPORT_STATUSES
             }
         },
         group: ["post_id"],
-        having: literal('COUNT(DISTINCT "Report"."reporter_id") >= 1'),
+        having: literal('COUNT(DISTINCT "Report"."reporter_id") > 3'),
         order: [[literal('"distinctReporters"'), "DESC"], ["post_id", "ASC"]],
         raw: true
     });
@@ -50,6 +51,7 @@ const getDashboardData = async () => {
                 as: "reports",
                 attributes: ["id", "reason", "status", "reporter_id", "created_at"],
                 where: {
+                    comment_id: null,
                     status: {
                         [Op.in]: ACTIVE_REPORT_STATUSES
                     }
@@ -120,6 +122,7 @@ const dismissReports = async (req, res, next) => {
             {
                 where: {
                     post_id: postId,
+                    comment_id: null,
                     status: {
                         [Op.in]: ACTIVE_REPORT_STATUSES
                     }
@@ -157,6 +160,7 @@ const deactivatePost = async (req, res, next) => {
                     as: "reports",
                     attributes: ["id", "status", "reporter_id"],
                     where: {
+                        comment_id: null,
                         status: {
                             [Op.in]: ACTIVE_REPORT_STATUSES
                         }
@@ -176,7 +180,7 @@ const deactivatePost = async (req, res, next) => {
 
         const distinctReporters = new Set((post.reports || []).map((report) => report.reporter_id)).size;
 
-        if (distinctReporters < 1) {
+        if (distinctReporters <= 3) {
             return res.redirect(`/validator?message=${encodeURIComponent("La publicación todavía no supera el umbral de más de 3 denunciantes distintos.")}`);
         }
 
