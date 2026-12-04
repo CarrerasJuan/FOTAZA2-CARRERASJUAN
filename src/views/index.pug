@@ -47,6 +47,8 @@ block content
                 span.hero__overlay-kicker Publicación destacada
                 strong= mainPost.title
                 p= mainPost.user ? `Por ${mainPost.user.username}` : "Contenido de la comunidad"
+                if mainPost.ratingCount
+                  p.badge(style="display:inline-block; margin-top:4px; font-size:0.8rem; background:rgba(0,0,0,0.6); padding:2px 8px; border-radius:4px; color:#facc15;") ★ #{mainPost.ratingAverage} (#{mainPost.ratingCount} #{mainPost.ratingCount === 1 ? 'voto' : 'votos'})
           .hero__column.hero__column--public
             .hero__mini-grid
               each post, index in featuredPosts.slice(1, 5)
@@ -71,6 +73,12 @@ block content
           .hero__placeholder-card.hero__placeholder-card--empty
             strong Tu próximo contenido empieza acá
             p.text-muted Publicá imágenes, organizá colecciones y explorá perfiles dentro de FOTAZA.
+
+  if balanceCriteria
+    section.page-section(style="padding-top: 0;")
+      .panel(style="background: var(--surface-subtle, #f8fafc); border-left: 4px solid #3b82f6; padding: 1rem 1.5rem;")
+        span.section-eyebrow(style="color: #2563eb;") Criterio de balance en portada
+        p(style="margin: 0.25rem 0 0; color: var(--text-muted, #475569);")= balanceCriteria
 
   section.page-section
     .panel.panel--soft

@@ -13,11 +13,13 @@ const validatorRoutes = require("./routes/validatorRoutes");
 const interestRoutes = require("./routes/interestRoutes");
 const messageRoutes = require("./routes/messageRoutes");
 const { notFoundHandler, errorHandler } = require("./middlewares/handleErrors");
-const { sequelize, Post, User, Media, Tag, Notification } = require("./models");
+const { sequelize, Post, User, Media, Tag, Rating, Notification } = require("./models");
 const { applyMediaVisibilityToPosts } = require("./utils/mediaVisibility");
 
 const app = express();
 const SESSION_COOKIE_NAME = "connect.sid";
+
+app.set("trust proxy", 1);
 
 app.set("view engine", "pug");
 app.set("views", path.join(__dirname, "views"));
@@ -83,7 +85,7 @@ app.use(async (req, res, next) => {
             attributes: ["id", "username", "email", "role", "status"]
         });
 
-        if (!currentUser) {
+        if (!currentUser || currentUser.status !== "active") {
             return req.session.destroy((error) => {
                 if (error) {
                     return next(error);
@@ -122,7 +124,8 @@ app.use(express.static(path.join(__dirname, "..", "public")));
 
 app.get("/", async (req, res, next) => {
     try {
-        const featuredPosts = await Post.findAll({
+        const allPosts = await Post.findAll({
+            where: { status: "active" },
             include: [
                 {
                     model: User,
@@ -135,6 +138,11 @@ app.get("/", async (req, res, next) => {
                     attributes: ["id", "type", "url", "license", "watermark_text"]
                 },
                 {
+                    model: Rating,
+                    as: "ratings",
+                    attributes: ["points"]
+                },
+                {
                     model: Tag,
                     as: "tags",
                     attributes: ["id", "name"],
@@ -144,13 +152,38 @@ app.get("/", async (req, res, next) => {
                 }
             ],
             order: [["created_at", "DESC"]],
-            limit: 12
+            limit: 30
         });
-        const featuredPostsWithVisibility = applyMediaVisibilityToPosts(featuredPosts, Boolean(req.currentUser));
-        const visibleFeaturedPosts = featuredPostsWithVisibility
-            .filter((post) => post.canShowPrimaryMedia)
-            .concat(featuredPostsWithVisibility.filter((post) => !post.canShowPrimaryMedia))
-            .slice(0, 4);
+
+        const postsWithStats = allPosts.map((post) => {
+            const ratings = post.ratings || [];
+            const count = ratings.length;
+            const avg = count
+                ? (ratings.reduce((sum, r) => sum + Number(r.points), 0) / count).toFixed(1)
+                : "0.0";
+            post.ratingCount = count;
+            post.ratingAverage = avg;
+            return post;
+        });
+
+        // Criterio de balance: preferencia a bien valoradas (>= 3.5 con >= 2 votos) + 50% recientes
+        const wellRatedPosts = postsWithStats
+            .filter((p) => p.ratingCount >= 2 && Number.parseFloat(p.ratingAverage) >= 3.5)
+            .sort((a, b) => Number.parseFloat(b.ratingAverage) - Number.parseFloat(a.ratingAverage) || b.ratingCount - a.ratingCount);
+
+        const wellRatedIds = new Set(wellRatedPosts.map((p) => p.id));
+
+        const balancePosts = postsWithStats
+            .filter((p) => !wellRatedIds.has(p.id))
+            .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+        const combined = [
+            ...wellRatedPosts.slice(0, 4),
+            ...balancePosts.slice(0, 4)
+        ];
+
+        const finalSelection = combined.length ? combined : postsWithStats.slice(0, 8);
+        const visibleFeaturedPosts = applyMediaVisibilityToPosts(finalSelection, Boolean(req.currentUser));
 
         const featuredTags = await Tag.findAll({
             attributes: ["id", "name"],
@@ -161,7 +194,8 @@ app.get("/", async (req, res, next) => {
         res.render("index", {
             title: "Inicio",
             featuredPosts: visibleFeaturedPosts,
-            featuredTags
+            featuredTags,
+            balanceCriteria: "Criterio de balance en Home: 50% de publicaciones destacadas por alta valoración (promedio ≥ 3.5 y al menos 2 votos) y 50% de publicaciones recientes para dar visibilidad equilibrada a toda la comunidad."
         });
     } catch (error) {
         next(error);
