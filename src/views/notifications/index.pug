@@ -3,137 +3,163 @@ extends ../layouts/main
 block content
   -
     const notificationLabels = {
-      comment: "Comentario",
-      rating: "Valoración",
+      comment: "Nuevo comentario",
+      rating: "Nueva valoración",
       follow: "Nuevo seguidor",
-      report: "Denuncia",
-      interest: "Interés",
-      message: "Mensaje",
+      report: "Denuncia recibida",
+      interest: "Interés en tu obra",
+      message: "Mensaje privado",
       moderation_removed: "Publicación dada de baja",
       moderation_dismissed: "Denuncias desestimadas",
       appeal: "Nueva apelación",
       appeal_approved: "Apelación aprobada",
       appeal_rejected: "Apelación rechazada"
     }
-  section.page-section
-    .panel
-      span.section-eyebrow Actividad reciente
-      h1 Notificaciones
-      p.section-description Revisá interacciones recientes sobre tus publicaciones, tu perfil, moderación y mensajería.
-      if feedbackSuccess
-        .alert.alert--success(style="margin-top: 1rem;")= feedbackSuccess
-      if feedbackError
-        .alert(style="margin-top: 1rem;")= feedbackError
+    const notificationIcons = {
+      comment: "💬",
+      rating: "★",
+      follow: "👤",
+      report: "⚠️",
+      interest: "💛",
+      message: "✉️",
+      moderation_removed: "🛡️",
+      moderation_dismissed: "✅",
+      appeal: "📩",
+      appeal_approved: "✅",
+      appeal_rejected: "❌"
+    }
 
-  section.page-section
-    if notifications.length
-      .notice-list
-        each notification in notifications
-          article.notice-item
-            .notice-card__body
-              h2.feed-card__title= notificationLabels[notification.type] || notification.type
-              .feed-meta
-                span= notification.is_read ? "Leída" : "No leída"
-                span= new Date(notification.created_at).toLocaleString("es-AR")
+  .notifications-shell
+    section.page-section
+      .panel.panel--spotlight.notifications-header
+        .notifications-header__top
+          div
+            span.section-eyebrow.section-eyebrow--blue Actividad reciente
+            h1(style="margin: 0 0 6px;") Notificaciones
+            p.section-description(style="margin: 0;") Interacciones recientes sobre tus obras, mensajes, seguidores y moderación.
+          .notifications-header__actions
+            if typeof unreadCount === "number" && unreadCount > 0
+              span.val-pill.val-pill--warn #{unreadCount} sin leer
+              form(action="/notifications/read-all" method="POST")
+                button.button.button--soft.button--small(type="submit") Marcar todas como leídas
+            else
+              span.val-pill.val-pill--ok Al día
+
+        if feedbackSuccess
+          .alert.alert--success(style="margin-top: 16px; margin-bottom: 0;")= feedbackSuccess
+        if feedbackError
+          .alert(style="margin-top: 16px; margin-bottom: 0;")= feedbackError
+
+    section.page-section
+      if notifications.length
+        .notice-list.notice-list--compact
+          each notification in notifications
+            - const isModerationDanger = notification.type === "moderation_removed" || notification.type === "appeal_rejected"
+            - const actorName = notification.actor ? notification.actor.username : "Sistema"
+            article.notice-row(class=!notification.is_read ? (isModerationDanger ? "notice-row--unread notice-row--danger" : "notice-row--unread") : "notice-row--read")
+              .notice-row__avatar-wrap
+                if notification.actor && notification.actor.avatar_url
+                  img.notice-row__avatar(src=notification.actor.avatar_url alt=actorName)
+                else
+                  span.notice-row__avatar.notice-row__avatar--fallback= actorName.charAt(0).toUpperCase()
+                span.notice-row__icon(aria-hidden="true")= notificationIcons[notification.type] || "🔔"
+
+              .notice-row__main
+                .notice-row__head
+                  .notice-row__title-group
+                    strong.notice-row__title= notificationLabels[notification.type] || notification.type
+                    unless notification.is_read
+                      span.notice-row__dot Nueva
+                  span.notice-row__time= new Date(notification.created_at).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })
+
                 if notification.actor
-                  span= `Usuario: ${notification.actor.username}`
+                  p.notice-row__actor
+                    | De 
+                    a(href=`/users/${notification.actor.id}`)= notification.actor.username
 
-              if notification.type === "comment" && notification.notificationComment && notification.notificationComment.comment
-                p.text-muted= notification.notificationComment.comment.content
-                .inline-actions
-                  a.button.button--ghost.button--small(href=`/posts/${notification.notificationComment.comment.post_id}`) Ver publicación
+                if notification.type === "comment" && notification.notificationComment && notification.notificationComment.comment
+                  p.notice-row__text= `"${notification.notificationComment.comment.content}"`
 
-              if notification.type === "rating" && notification.notificationRating && notification.notificationRating.rating
-                p.text-muted= `Puntaje registrado: ${notification.notificationRating.rating.points}`
-                .inline-actions
-                  a.button.button--ghost.button--small(href=`/posts/${notification.notificationRating.rating.post_id}`) Ver publicación
+                if notification.type === "rating" && notification.notificationRating && notification.notificationRating.rating
+                  p.notice-row__text= `Te valoró con ${notification.notificationRating.rating.points} ★`
 
-              if notification.type === "follow" && notification.notificationFollow && notification.notificationFollow.follower
-                p.text-muted= `Nuevo seguidor: ${notification.notificationFollow.follower.username}`
-                .inline-actions
-                  a.button.button--ghost.button--small(href=`/users/${notification.notificationFollow.follower.id}`) Ver perfil
+                if notification.type === "follow" && notification.notificationFollow && notification.notificationFollow.follower
+                  p.notice-row__text= `${notification.notificationFollow.follower.username} comenzó a seguirte.`
 
-              if notification.type === "report" && notification.notificationReport && notification.notificationReport.report
-                p.text-muted= `Motivo: ${notification.notificationReport.report.reason}`
-                if notification.notificationReport.report.description
-                  p.text-muted= `Detalle: ${notification.notificationReport.report.description}`
-                if notification.notificationReport.report.post_id
-                  .inline-actions
-                    a.button.button--ghost.button--small(href=`/posts/${notification.notificationReport.report.post_id}`) Ver publicación
+                if notification.type === "report" && notification.notificationReport && notification.notificationReport.report
+                  p.notice-row__text= `Motivo: ${notification.notificationReport.report.reason}`
+                  if notification.notificationReport.report.description
+                    p.notice-row__subtext= notification.notificationReport.report.description
 
-              if notification.type === "moderation_removed" && notification.notificationReport && notification.notificationReport.report
-                - const modReport = notification.notificationReport.report
-                - const appealState = modReport.post_id ? appealStatusByPostId[modReport.post_id] : null
-                .alert(style="margin: 0.5rem 0;")
-                  strong= `Motivo de baja: ${modReport.reason}`
-                  if modReport.description
-                    p(style="margin: 4px 0 0;")= modReport.description
-                if modReport.post
-                  p.text-muted= `Publicación afectada: ${modReport.post.title}`
-                if modReport.post && modReport.post.status === "removed"
-                  if appealState === "appeal_pending"
-                    span.badge Apelación enviada · En revisión
-                  else
-                    details(style="margin-top: 0.5rem;")
-                      summary.button.button--soft.button--small(style="cursor:pointer;") Apelar decisión
-                      form.form-grid(action=`/notifications/appeals/${modReport.post_id}` method="POST" style="margin-top:0.75rem; background:#fff; padding:1rem; border:1px solid var(--border); border-radius:12px;")
-                        .form-field
-                          label(for=`appeal-${notification.id}`) Explicá por qué considerás que la publicación debe restaurarse
-                          textarea.form-textarea(id=`appeal-${notification.id}` name="appeal_description" rows="2" placeholder="Ej. Tengo derechos sobre la imagen o cumplo las normas..." required)
-                        button.button.button--dark.button--small(type="submit") Enviar apelación al validador
+                if notification.type === "moderation_removed" && notification.notificationReport && notification.notificationReport.report
+                  - const modReport = notification.notificationReport.report
+                  - const appealState = modReport.post_id ? appealStatusByPostId[modReport.post_id] : null
+                  .notice-row__callout.notice-row__callout--danger
+                    strong= `Motivo: ${modReport.reason}`
+                    if modReport.description
+                      p= modReport.description
+                    if modReport.post
+                      span.notice-row__meta= `Obra afectada: ${modReport.post.title}`
+                  if modReport.post && modReport.post.status === "removed"
+                    if appealState === "appeal_pending"
+                      span.val-pill.val-pill--warn(style="margin-top: 6px; width: fit-content;") Apelación enviada · En revisión
+                    else
+                      details.notice-row__appeal
+                        summary.button.button--soft.button--small Apelar decisión
+                        form.form-grid(action=`/notifications/appeals/${modReport.post_id}` method="POST")
+                          .form-field
+                            label(for=`appeal-${notification.id}`) Explicá por qué considerás que la obra debe restaurarse
+                            textarea.form-textarea(id=`appeal-${notification.id}` name="appeal_description" rows="2" placeholder="Ej. Tengo derechos sobre la imagen o cumple las normas..." required)
+                          button.button.button--dark.button--small(type="submit") Enviar apelación
 
-              if notification.type === "moderation_dismissed" && notification.notificationReport && notification.notificationReport.report
-                - const modReport = notification.notificationReport.report
-                p.text-muted= modReport.description || modReport.reason
-                if modReport.post_id
-                  .inline-actions
-                    a.button.button--ghost.button--small(href=`/posts/${modReport.post_id}`) Ver publicación
+                if notification.type === "moderation_dismissed" && notification.notificationReport && notification.notificationReport.report
+                  - const modReport = notification.notificationReport.report
+                  p.notice-row__text= modReport.description || modReport.reason
 
-              if notification.type === "appeal" && notification.notificationReport && notification.notificationReport.report
-                - const appealReport = notification.notificationReport.report
-                p.text-muted= appealReport.description || appealReport.reason
-                .inline-actions
-                  a.button.button--dark.button--small(href="/validator") Revisar en Panel de Validación
+                if notification.type === "appeal" && notification.notificationReport && notification.notificationReport.report
+                  - const appealReport = notification.notificationReport.report
+                  p.notice-row__text= appealReport.description || appealReport.reason
 
-              if (notification.type === "appeal_approved" || notification.type === "appeal_rejected") && notification.notificationReport && notification.notificationReport.report
-                - const resReport = notification.notificationReport.report
-                p.text-muted= resReport.reason
-                if resReport.post_id && notification.type === "appeal_approved"
-                  .inline-actions
-                    a.button.button--ghost.button--small(href=`/posts/${resReport.post_id}`) Ver publicación restaurada
+                if (notification.type === "appeal_approved" || notification.type === "appeal_rejected") && notification.notificationReport && notification.notificationReport.report
+                  - const resReport = notification.notificationReport.report
+                  p.notice-row__text= resReport.reason
 
-              if notification.type === "interest" && notification.notificationInterest && notification.notificationInterest.interest
-                p.text-muted
-                  if notification.actor
-                    | #{notification.actor.username} está interesado en tu publicación.
-                  else
-                    | Un usuario está interesado en tu publicación.
-                if notification.notificationInterest.interest.post
-                  p.text-muted= `Publicación: ${notification.notificationInterest.interest.post.title}`
-                if notification.notificationInterest.interest.message
-                  p.feed-card__message= `Mensaje: ${notification.notificationInterest.interest.message}`
-                .inline-actions
-                  if notification.actor
-                    a.button.button--ghost.button--small(href=`/users/${notification.actor.id}`) Ver perfil
-                  if notification.notificationInterest.interest.post_id
-                    a.button.button--ghost.button--small(href=`/posts/${notification.notificationInterest.interest.post_id}`) Ver publicación
-                  a.button.button--soft.button--small(href=`/interests/${notification.notificationInterest.interest.id}/chat`) Responder
+                if notification.type === "interest" && notification.notificationInterest && notification.notificationInterest.interest
+                  if notification.notificationInterest.interest.post
+                    p.notice-row__text
+                      | Interés en 
+                      strong= notification.notificationInterest.interest.post.title
+                  if notification.notificationInterest.interest.message
+                    p.notice-row__callout= `“${notification.notificationInterest.interest.message}”`
 
-              if notification.type === "message"
-                p.text-muted
-                  if notification.actor
-                    | #{notification.actor.username} te envió un mensaje.
-                  else
-                    | Te enviaron un mensaje.
-                .inline-actions
-                  if notification.actor
-                    a.button.button--ghost.button--small(href=`/users/${notification.actor.id}`) Ver perfil
-                  a.button.button--soft.button--small(href="/interests") Ir a intereses
+                if notification.type === "message"
+                  p.notice-row__text Te envió un mensaje privado en un chat de interés.
 
-              unless notification.is_read
-                form(action=`/notifications/${notification.id}/read` method="POST" style="margin-top: 0.75rem;")
-                  button.button.button--soft.button--small(type="submit") Marcar como leída
-    else
-      .empty-state
-        h2 No hay notificaciones registradas
-        p.text-muted Cuando existan interacciones nuevas, aparecerán en este módulo.
+                .notice-row__actions
+                  if notification.type === "comment" && notification.notificationComment && notification.notificationComment.comment
+                    a.button.button--ghost.button--small(href=`/posts/${notification.notificationComment.comment.post_id}`) Ver obra
+                  if notification.type === "rating" && notification.notificationRating && notification.notificationRating.rating
+                    a.button.button--ghost.button--small(href=`/posts/${notification.notificationRating.rating.post_id}`) Ver obra
+                  if notification.type === "follow" && notification.notificationFollow && notification.notificationFollow.follower
+                    a.button.button--ghost.button--small(href=`/users/${notification.notificationFollow.follower.id}`) Ver perfil
+                  if notification.type === "report" && notification.notificationReport && notification.notificationReport.report && notification.notificationReport.report.post_id
+                    a.button.button--ghost.button--small(href=`/posts/${notification.notificationReport.report.post_id}`) Ver obra
+                  if notification.type === "moderation_dismissed" && notification.notificationReport && notification.notificationReport.report && notification.notificationReport.report.post_id
+                    a.button.button--ghost.button--small(href=`/posts/${notification.notificationReport.report.post_id}`) Ver obra
+                  if notification.type === "appeal"
+                    a.button.button--dark.button--small(href="/validator") Ir al validador
+                  if notification.type === "appeal_approved" && notification.notificationReport && notification.notificationReport.report && notification.notificationReport.report.post_id
+                    a.button.button--ghost.button--small(href=`/posts/${notification.notificationReport.report.post_id}`) Ver obra restaurada
+                  if notification.type === "interest" && notification.notificationInterest && notification.notificationInterest.interest
+                    a.button.button--dark.button--small(href=`/interests/${notification.notificationInterest.interest.id}/chat`) Abrir chat
+                    if notification.notificationInterest.interest.post_id
+                      a.button.button--ghost.button--small(href=`/posts/${notification.notificationInterest.interest.post_id}`) Ver obra
+                  if notification.type === "message"
+                    a.button.button--dark.button--small(href="/interests") Ver chats
+                  unless notification.is_read
+                    form(action=`/notifications/${notification.id}/read` method="POST" style="margin:0;")
+                      button.button.button--soft.button--small(type="submit") Marcar leída
+      else
+        .empty-state
+          h2 No hay notificaciones registradas
+          p.text-muted Cuando existan interacciones nuevas, aparecerán en este módulo.

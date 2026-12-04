@@ -121,9 +121,12 @@ const index = async (req, res, next) => {
             }
         }
 
+        const unreadCount = notifications.filter((n) => !n.is_read).length;
+
         return res.status(200).render("notifications/index", {
             title: "Notificaciones",
             notifications,
+            unreadCount,
             appealStatusByPostId,
             feedbackSuccess: req.query.success || null,
             feedbackError: req.query.error || null
@@ -166,7 +169,26 @@ const markAsRead = async (req, res, next) => {
     }
 };
 
+const markAllAsRead = async (req, res, next) => {
+    try {
+        await Notification.update(
+            { is_read: true },
+            {
+                where: {
+                    user_id: req.currentUser.id,
+                    is_read: false
+                }
+            }
+        );
+
+        return res.redirect(`/notifications?success=${encodeURIComponent("Todas las notificaciones fueron marcadas como leídas.")}`);
+    } catch (error) {
+        return next(error);
+    }
+};
+
 module.exports = {
     index,
-    markAsRead
+    markAsRead,
+    markAllAsRead
 };
