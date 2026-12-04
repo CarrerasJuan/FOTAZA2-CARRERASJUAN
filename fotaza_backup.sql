@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict KLK6QUBcJSL3GAI4hWUuCiU0wvXspgd6exMaxV7zxTJ3rmHHD7GVJsZjXFUC8EB
+\restrict 88QH15AItEz17CLAnEiiqs9NPxUPjcl2HGarYQ5UYMt5Mcw7h2la5QdxlTgumOA
 
 -- Dumped from database version 18.6
 -- Dumped by pg_dump version 18.6
@@ -475,7 +475,7 @@ CREATE TABLE public.reports (
     status character varying(20) DEFAULT 'pending'::character varying NOT NULL,
     created_at timestamp without time zone NOT NULL,
     updated_at timestamp without time zone NOT NULL,
-    CONSTRAINT reports_status_check CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying, 'dismissed'::character varying])::text[]))),
+    CONSTRAINT reports_status_check CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying, 'dismissed'::character varying, 'resolved'::character varying, 'moderation_removed'::character varying, 'appeal_pending'::character varying, 'appeal_approved'::character varying, 'appeal_rejected'::character varying])::text[]))),
     CONSTRAINT reports_target_check CHECK (((post_id IS NOT NULL) OR (comment_id IS NOT NULL)))
 );
 
@@ -592,9 +592,9 @@ COPY public.collection_items (collection_id, post_id, created_at) FROM stdin;
 --
 
 COPY public.collections (id, user_id, name, created_at, updated_at) FROM stdin;
-1	1	Paisajes favoritos	2026-05-22 16:20:00	2026-12-04 15:25:35.565
-2	2	Inspiración urbana	2026-05-22 16:25:00	2026-12-04 15:25:35.566
-3	3	Referencias para campañas	2026-05-22 16:28:00	2026-12-04 15:25:35.567
+1	1	Paisajes favoritos	2026-05-22 16:20:00	2026-12-04 23:28:41.988
+2	2	Inspiración urbana	2026-05-22 16:25:00	2026-12-04 23:28:41.99
+3	3	Referencias para campañas	2026-05-22 16:28:00	2026-12-04 23:28:41.99
 \.
 
 
@@ -603,10 +603,10 @@ COPY public.collections (id, user_id, name, created_at, updated_at) FROM stdin;
 --
 
 COPY public.comments (id, post_id, user_id, content, status, created_at, updated_at) FROM stdin;
-1	1	2	Muy buena composición, me gustó el encuadre y la calma que transmite.	active	2026-05-22 14:00:00	2026-12-04 15:25:35.55
-2	3	3	La luz quedó excelente en esta toma y el fondo acompaña muy bien al sujeto.	active	2026-05-22 15:10:00	2026-12-04 15:25:35.552
-3	5	4	Me interesa esta imagen como referencia visual para una campaña de objetos pequeños.	active	2026-05-22 16:10:00	2026-12-04 15:25:35.553
-4	7	1	Gran contraste entre líneas, reflejos y cielo. La perspectiva quedó muy sólida.	active	2026-05-22 20:05:00	2026-12-04 15:25:35.554
+1	1	2	Muy buena composición, me gustó el encuadre y la calma que transmite.	active	2026-05-22 14:00:00	2026-12-04 23:28:41.975
+2	3	3	La luz quedó excelente en esta toma y el fondo acompaña muy bien al sujeto.	active	2026-05-22 15:10:00	2026-12-04 23:28:41.976
+3	5	4	Me interesa esta imagen como referencia visual para una campaña de objetos pequeños.	active	2026-05-22 16:10:00	2026-12-04 23:28:41.977
+4	7	1	Gran contraste entre líneas, reflejos y cielo. La perspectiva quedó muy sólida.	active	2026-05-22 20:05:00	2026-12-04 23:28:41.978
 \.
 
 
@@ -756,14 +756,14 @@ COPY public.post_tags (post_id, tag_id) FROM stdin;
 --
 
 COPY public.posts (id, user_id, title, description, comments_enabled, status, created_at, updated_at) FROM stdin;
-1	1	Atardecer en la costa	Serie capturada al final de la tarde con luz calida y un horizonte despejado.	t	active	2026-05-21 21:30:00	2026-12-04 15:25:35.538
-2	1	Paisaje de montana	Vista abierta de la sierra despues de una manana fria y con neblina baja.	t	active	2026-05-22 11:10:00	2026-12-04 15:25:35.541
-3	2	Retrato urbano en San Luis	Retrato espontaneo en vereda con textura de pared y contraste suave de tarde.	t	active	2026-05-22 12:15:00	2026-12-04 15:25:35.542
-4	2	Texturas de mercado	Escena documental de mercado con puestos, carteles y circulacion cotidiana en blanco y negro.	t	active	2026-05-22 13:25:00	2026-12-04 15:25:35.543
-5	3	Sesion de producto artesanal	Composicion de piezas ceramicas con fondo neutro para catalogo y campana digital.	t	active	2026-05-22 14:40:00	2026-12-04 15:25:35.543
-6	3	Luz de estudio	Esquema de iluminacion continua para retrato editorial de perfil corto.	t	active	2026-05-22 19:20:00	2026-12-04 15:25:35.544
-7	4	Arquitectura moderna	Lineas limpias, reflejos en vidrio y encuadre frontal de un edificio contemporaneo.	t	active	2026-05-22 19:45:00	2026-12-04 15:25:35.545
-8	4	Naturaleza serrana	Recorrido visual entre senderos, vegetacion baja y luz lateral sobre la piedra.	t	active	2026-05-23 11:30:00	2026-12-04 15:25:35.545
+1	1	Atardecer en la costa	Serie capturada al final de la tarde con luz calida y un horizonte despejado.	t	active	2026-05-21 21:30:00	2026-12-04 23:28:41.964
+2	1	Paisaje de montana	Vista abierta de la sierra despues de una manana fria y con neblina baja.	t	active	2026-05-22 11:10:00	2026-12-04 23:28:41.966
+3	2	Retrato urbano en San Luis	Retrato espontaneo en vereda con textura de pared y contraste suave de tarde.	t	active	2026-05-22 12:15:00	2026-12-04 23:28:41.967
+4	2	Texturas de mercado	Escena documental de mercado con puestos, carteles y circulacion cotidiana en blanco y negro.	t	active	2026-05-22 13:25:00	2026-12-04 23:28:41.968
+5	3	Sesion de producto artesanal	Composicion de piezas ceramicas con fondo neutro para catalogo y campana digital.	t	active	2026-05-22 14:40:00	2026-12-04 23:28:41.968
+6	3	Luz de estudio	Esquema de iluminacion continua para retrato editorial de perfil corto.	t	active	2026-05-22 19:20:00	2026-12-04 23:28:41.969
+7	4	Arquitectura moderna	Lineas limpias, reflejos en vidrio y encuadre frontal de un edificio contemporaneo.	t	active	2026-05-22 19:45:00	2026-12-04 23:28:41.97
+8	4	Naturaleza serrana	Recorrido visual entre senderos, vegetacion baja y luz lateral sobre la piedra.	t	active	2026-05-23 11:30:00	2026-12-04 23:28:41.97
 \.
 
 
@@ -816,10 +816,10 @@ COPY public.tags (id, name, created_at) FROM stdin;
 --
 
 COPY public.users (id, username, email, password, biography, avatar_url, avatar_storage_path, role, status, created_at, updated_at) FROM stdin;
-1	ana_ledesma	ana.fotaza@test.com	$2b$10$x85gtU5TSf7HGooAXeL5LuTCK/hV4//7Kflrp2dCqDLu5zndlwfQ6	Fotografa de paisaje y viajes, enfocada en luz natural y escenas costeras.	https://i.pravatar.cc/300?img=32	\N	regular	active	2026-05-20 13:00:00	2026-12-04 15:25:35.305
-2	bruno_comunidad	bruno.fotaza@test.com	$2b$10$ggPLx0Y9Sxr/t1lRLeRdFe0q.Z2rvJVU15l/wrapEJ/cmfTvPpjVG	Autor de retrato urbano y fotografia social con base en San Luis.	https://i.pravatar.cc/300?img=15	\N	regular	active	2026-05-20 13:10:00	2026-12-04 15:25:35.37
-3	clara_estudio	clara.fotaza@test.com	$2b$10$U1OuIoCqThAfxwz3Joo9v.vyHiJbUQcqUOagJY.5oWoc3gl8VdIC.	Trabaja entre estudio y fotografia de producto para marcas artesanales.	https://i.pravatar.cc/300?img=47	\N	regular	active	2026-05-20 13:20:00	2026-12-04 15:25:35.427
-4	tomas_editorial	tomas.fotaza@test.com	$2b$10$UNoW324yIze6.336kbFjM.WaKTwSnIuCVnSTv..O1DoKG1q4uyUwS	Fotografo editorial y usuario validador con interes en retrato y arquitectura.	https://i.pravatar.cc/300?img=12	\N	validator	active	2026-05-20 13:30:00	2026-12-04 15:25:35.482
+1	ana_ledesma	ana.fotaza@test.com	$2b$10$09sgPBV91K8SlswrQYErcOF4VJb8lpKvku7wAxP/syeWtJbMtSr9y	Fotografa de paisaje y viajes, enfocada en luz natural y escenas costeras.	https://i.pravatar.cc/300?img=32	\N	regular	active	2026-05-20 13:00:00	2026-12-04 23:28:41.729
+2	bruno_comunidad	bruno.fotaza@test.com	$2b$10$fN3KpPVd7v5tYz8UOjpaDOMVVAprrahGmPl.ZpL5N5q7e1QHuRuYK	Autor de retrato urbano y fotografia social con base en San Luis.	https://i.pravatar.cc/300?img=15	\N	regular	active	2026-05-20 13:10:00	2026-12-04 23:28:41.796
+3	clara_estudio	clara.fotaza@test.com	$2b$10$/I0M4hzJf8RmtS4xn8mCXuHk.fYf1wLITpCR0yAKLzXLxEXX/AiHa	Trabaja entre estudio y fotografia de producto para marcas artesanales.	https://i.pravatar.cc/300?img=47	\N	regular	active	2026-05-20 13:20:00	2026-12-04 23:28:41.852
+4	tomas_editorial	tomas.fotaza@test.com	$2b$10$1RpNB7vdZYspmCIU.25dX.bKNXPLr7RofVc79XLX2JPjjAhSCaIjC	Fotografo editorial y usuario validador con interes en retrato y arquitectura.	https://i.pravatar.cc/300?img=12	\N	validator	active	2026-05-20 13:30:00	2026-12-04 23:28:41.908
 \.
 
 
@@ -1380,5 +1380,5 @@ REVOKE USAGE ON SCHEMA public FROM PUBLIC;
 -- PostgreSQL database dump complete
 --
 
-\unrestrict KLK6QUBcJSL3GAI4hWUuCiU0wvXspgd6exMaxV7zxTJ3rmHHD7GVJsZjXFUC8EB
+\unrestrict 88QH15AItEz17CLAnEiiqs9NPxUPjcl2HGarYQ5UYMt5Mcw7h2la5QdxlTgumOA
 

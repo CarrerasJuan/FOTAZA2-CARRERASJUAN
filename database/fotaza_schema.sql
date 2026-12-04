@@ -74,7 +74,7 @@ CREATE TABLE "reports" (
   "status" varchar(20) NOT NULL DEFAULT 'pending',
   "created_at" timestamp NOT NULL,
   "updated_at" timestamp NOT NULL,
-  CONSTRAINT "reports_status_check" CHECK ("status" IN ('pending', 'active', 'dismissed')),
+  CONSTRAINT "reports_status_check" CHECK ("status" IN ('pending', 'active', 'dismissed', 'resolved', 'moderation_removed', 'appeal_pending', 'appeal_approved', 'appeal_rejected')),
   CONSTRAINT "reports_target_check" CHECK ("post_id" IS NOT NULL OR "comment_id" IS NOT NULL)
 );
 

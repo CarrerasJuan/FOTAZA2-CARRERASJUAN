@@ -1,12 +1,29 @@
 extends ../layouts/main
 
 block content
-  - const notificationLabels = { comment: "Comentario", rating: "Valoración", follow: "Nuevo seguidor", report: "Denuncia", interest: "Interés", message: "Mensaje" }
+  -
+    const notificationLabels = {
+      comment: "Comentario",
+      rating: "Valoración",
+      follow: "Nuevo seguidor",
+      report: "Denuncia",
+      interest: "Interés",
+      message: "Mensaje",
+      moderation_removed: "Publicación dada de baja",
+      moderation_dismissed: "Denuncias desestimadas",
+      appeal: "Nueva apelación",
+      appeal_approved: "Apelación aprobada",
+      appeal_rejected: "Apelación rechazada"
+    }
   section.page-section
     .panel
       span.section-eyebrow Actividad reciente
       h1 Notificaciones
-      p.section-description Revisá interacciones recientes sobre tus publicaciones, tu perfil y otros módulos sociales.
+      p.section-description Revisá interacciones recientes sobre tus publicaciones, tu perfil, moderación y mensajería.
+      if feedbackSuccess
+        .alert.alert--success(style="margin-top: 1rem;")= feedbackSuccess
+      if feedbackError
+        .alert(style="margin-top: 1rem;")= feedbackError
 
   section.page-section
     if notifications.length
@@ -38,9 +55,52 @@ block content
 
               if notification.type === "report" && notification.notificationReport && notification.notificationReport.report
                 p.text-muted= `Motivo: ${notification.notificationReport.report.reason}`
+                if notification.notificationReport.report.description
+                  p.text-muted= `Detalle: ${notification.notificationReport.report.description}`
                 if notification.notificationReport.report.post_id
                   .inline-actions
                     a.button.button--ghost.button--small(href=`/posts/${notification.notificationReport.report.post_id}`) Ver publicación
+
+              if notification.type === "moderation_removed" && notification.notificationReport && notification.notificationReport.report
+                - const modReport = notification.notificationReport.report
+                - const appealState = modReport.post_id ? appealStatusByPostId[modReport.post_id] : null
+                .alert(style="margin: 0.5rem 0;")
+                  strong= `Motivo de baja: ${modReport.reason}`
+                  if modReport.description
+                    p(style="margin: 4px 0 0;")= modReport.description
+                if modReport.post
+                  p.text-muted= `Publicación afectada: ${modReport.post.title}`
+                if modReport.post && modReport.post.status === "removed"
+                  if appealState === "appeal_pending"
+                    span.badge Apelación enviada · En revisión
+                  else
+                    details(style="margin-top: 0.5rem;")
+                      summary.button.button--soft.button--small(style="cursor:pointer;") Apelar decisión
+                      form.form-grid(action=`/notifications/appeals/${modReport.post_id}` method="POST" style="margin-top:0.75rem; background:#fff; padding:1rem; border:1px solid var(--border); border-radius:12px;")
+                        .form-field
+                          label(for=`appeal-${notification.id}`) Explicá por qué considerás que la publicación debe restaurarse
+                          textarea.form-textarea(id=`appeal-${notification.id}` name="appeal_description" rows="2" placeholder="Ej. Tengo derechos sobre la imagen o cumplo las normas..." required)
+                        button.button.button--dark.button--small(type="submit") Enviar apelación al validador
+
+              if notification.type === "moderation_dismissed" && notification.notificationReport && notification.notificationReport.report
+                - const modReport = notification.notificationReport.report
+                p.text-muted= modReport.description || modReport.reason
+                if modReport.post_id
+                  .inline-actions
+                    a.button.button--ghost.button--small(href=`/posts/${modReport.post_id}`) Ver publicación
+
+              if notification.type === "appeal" && notification.notificationReport && notification.notificationReport.report
+                - const appealReport = notification.notificationReport.report
+                p.text-muted= appealReport.description || appealReport.reason
+                .inline-actions
+                  a.button.button--dark.button--small(href="/validator") Revisar en Panel de Validación
+
+              if (notification.type === "appeal_approved" || notification.type === "appeal_rejected") && notification.notificationReport && notification.notificationReport.report
+                - const resReport = notification.notificationReport.report
+                p.text-muted= resReport.reason
+                if resReport.post_id && notification.type === "appeal_approved"
+                  .inline-actions
+                    a.button.button--ghost.button--small(href=`/posts/${resReport.post_id}`) Ver publicación restaurada
 
               if notification.type === "interest" && notification.notificationInterest && notification.notificationInterest.interest
                 p.text-muted
@@ -71,7 +131,7 @@ block content
                   a.button.button--soft.button--small(href="/interests") Ir a intereses
 
               unless notification.is_read
-                form(action=`/notifications/${notification.id}/read` method="POST")
+                form(action=`/notifications/${notification.id}/read` method="POST" style="margin-top: 0.75rem;")
                   button.button.button--soft.button--small(type="submit") Marcar como leída
     else
       .empty-state

@@ -1,3 +1,4 @@
+const { Op } = require("sequelize");
 const {
     Notification,
     NotificationComment,
@@ -73,7 +74,7 @@ const index = async (req, res, next) => {
                             attributes: ["id", "post_id", "message", "created_at"],
                             include: [
                                 {
-                                    model: Post,
+                                    model: Post.unscoped(),
                                     as: "post",
                                     attributes: ["id", "title", "user_id"]
                                 }
@@ -88,7 +89,14 @@ const index = async (req, res, next) => {
                         {
                             model: Report,
                             as: "report",
-                            attributes: ["id", "post_id", "reason", "status"]
+                            attributes: ["id", "post_id", "reason", "description", "status"],
+                            include: [
+                                {
+                                    model: Post.unscoped(),
+                                    as: "post",
+                                    attributes: ["id", "title", "status", "user_id"]
+                                }
+                            ]
                         }
                     ]
                 }
@@ -96,9 +104,29 @@ const index = async (req, res, next) => {
             order: [["created_at", "DESC"]]
         });
 
+        const userAppeals = await Report.findAll({
+            where: {
+                reporter_id: req.currentUser.id,
+                status: {
+                    [Op.in]: ["appeal_pending", "appeal_approved", "appeal_rejected"]
+                }
+            },
+            attributes: ["post_id", "status", "reason"]
+        });
+
+        const appealStatusByPostId = {};
+        for (const appeal of userAppeals) {
+            if (appeal.post_id && !appealStatusByPostId[appeal.post_id]) {
+                appealStatusByPostId[appeal.post_id] = appeal.status;
+            }
+        }
+
         return res.status(200).render("notifications/index", {
             title: "Notificaciones",
-            notifications
+            notifications,
+            appealStatusByPostId,
+            feedbackSuccess: req.query.success || null,
+            feedbackError: req.query.error || null
         });
     } catch (error) {
         return next(error);

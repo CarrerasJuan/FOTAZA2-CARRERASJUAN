@@ -2,39 +2,186 @@ extends ../layouts/main
 
 block content
   section.page-section
-    .panel
-      span.section-eyebrow Moderación
-      h1 Panel de validación
-      p.section-description Revisá publicaciones con más de 3 denunciantes distintos y aplicá acciones de moderación.
+    .panel.panel--spotlight
+      span.section-eyebrow.section-eyebrow--blue Centro de moderación
+      h1 Dashboard del validador
+      p.section-description Supervisá publicaciones que superaron el umbral de denuncias (> 3 denunciantes distintos), revisá apelaciones y registrá resoluciones justificadas.
 
       if feedbackMessage
-        .alert= feedbackMessage
+        .alert.alert--success= feedbackMessage
+      if feedbackError
+        .alert= feedbackError
+
+      if stats
+        .val-kpis
+          .val-kpi
+            span.val-kpi__label En revisión crítica
+            strong.val-kpi__value= stats.flaggedCount
+            span.val-kpi__hint > 3 denunciantes distintos
+          .val-kpi
+            span.val-kpi__label Denuncias activas
+            strong.val-kpi__value= stats.activeReportsCount
+            span.val-kpi__hint Reportes abiertos sobre obras
+          .val-kpi
+            span.val-kpi__label Apelaciones pendientes
+            strong.val-kpi__value= stats.pendingAppealsCount
+            span.val-kpi__hint Solicitudes de autores
+          .val-kpi
+            span.val-kpi__label Bajas / Inactivos
+            strong.val-kpi__value= `${stats.removedPostsCount} / ${stats.inactiveUsersCount}`
+            span.val-kpi__hint Obras bajadas y cuentas suspendidas
+
+  section.page-section
+    .panel
+      .section-head
+        div
+          span.section-eyebrow Cola prioritaria
+          h2 Publicaciones para validar (#{flaggedPosts ? flaggedPosts.length : 0})
+        p.section-description Evaluá los motivos reportados antes de desestimar o dar de baja la publicación.
 
       if flaggedPosts && flaggedPosts.length
-        .stack-actions
+        .val-list
           each post in flaggedPosts
-            article.panel
-              h2= `#${post.id} - ${post.title}`
-              p.text-muted= `Autor: ${post.author ? post.author.username : "Desconocido"}`
-              p.text-muted= `Estado actual: ${post.status}`
-              p.text-muted= `Denunciantes distintos: ${post.distinctReporters}`
+            article.val-card
+              .val-card__top
+                .val-card__media
+                  if post.thumbnailUrl
+                    img(src=post.thumbnailUrl alt=post.title)
+                  else
+                    .val-card__placeholder Sin imagen
+                .val-card__info
+                  .val-card__badges
+                    span.val-pill.val-pill--danger #{post.distinctReporters} denunciantes distintos
+                    span.val-pill.val-pill--neutral #{post.totalReports} #{post.totalReports === 1 ? 'denuncia' : 'denuncias'}
+                    span.val-pill(class=post.authorRemovedCount >= 2 ? "val-pill--warn" : "val-pill--neutral")
+                      | Bajas del autor: #{post.authorRemovedCount} / 3
+                  h3.val-card__title= `#${post.id} — ${post.title}`
+                  p.text-muted(style="margin: 0;")
+                    | Autor: 
+                    if post.author
+                      a(href=`/users/${post.author.id}` style="font-weight:600; text-decoration:underline;")= post.author.username
+                    else
+                      | Desconocido
+                    |  · Estado: #{post.status}
 
-              if post.topReasons && post.topReasons.length
-                .form-field
-                  strong Motivos principales
-                  ul
-                    each topReason in post.topReasons
-                      li= `${topReason.reason} (${topReason.count})`
-              else
-                p.text-muted No hay motivos agregados para mostrar.
+                  if post.topReasons && post.topReasons.length
+                    .badge-row(style="margin-top: 8px;")
+                      each topReason in post.topReasons
+                        span.badge= `${topReason.reason} (${topReason.count})`
 
-              .inline-actions
-                a.button.button--ghost(href=`/posts/${post.id}`) Ver publicación
-                form(action=`/validator/posts/${post.id}/dismiss-reports` method="POST")
-                  button.button.button--soft(type="submit") Desestimar denuncias
-                form(action=`/validator/posts/${post.id}/deactivate` method="POST")
-                  button.button.button--danger(type="submit") Dar de baja publicación
+                .val-card__quick
+                  a.button.button--ghost.button--small(href=`/posts/${post.id}`) Ver publicación
+
+              if post.reports && post.reports.length
+                details.val-reports-details
+                  summary Ver detalle de las denuncias (#{post.reports.length})
+                  .val-reports-table
+                    each rep in post.reports
+                      .val-report-row
+                        div
+                          strong= rep.reason
+                          if rep.description
+                            p.text-muted(style="margin: 2px 0 0; font-size: 0.9rem;")= rep.description
+                        span.text-muted(style="font-size: 0.82rem; white-space: nowrap;")
+                          | #{rep.reporter ? rep.reporter.username : "Usuario"} · #{new Date(rep.created_at).toLocaleDateString("es-AR")}
+
+              .val-actions-grid
+                form.val-action-box(action=`/validator/posts/${post.id}/dismiss-reports` method="POST")
+                  h4 Desestimar denuncias
+                  .form-field
+                    label(for=`dismiss-note-${post.id}`) Nota opcional para el autor
+                    input.form-input(id=`dismiss-note-${post.id}` type="text" name="validator_note" maxlength="250" placeholder="Ej. Revisado: la obra cumple las normas")
+                  button.button.button--soft.button--small(type="submit") Desestimar y mantener activa
+
+                form.val-action-box.val-action-box--danger(action=`/validator/posts/${post.id}/deactivate` method="POST")
+                  h4 Dar de baja publicación
+                  .form-field
+                    label(for=`reason-${post.id}`) Motivo de la baja (obligatorio)
+                    select.form-select(id=`reason-${post.id}` name="moderation_reason" required)
+                      option(value="" disabled selected) — Seleccionar motivo —
+                      option(value="Contenido inapropiado o sensible") Contenido inapropiado o sensible
+                      option(value="Infracción de derechos de autor (Copyright)") Infracción de derechos de autor (Copyright)
+                      option(value="Spam o publicidad engañosa") Spam o publicidad engañosa
+                      option(value="Acoso o lenguaje ofensivo") Acoso o lenguaje ofensivo
+                      option(value="Incumplimiento de normas de la comunidad") Incumplimiento de normas de la comunidad
+                  .form-field
+                    label(for=`detail-${post.id}`) Explicación que recibirá el autor
+                    textarea.form-textarea(id=`detail-${post.id}` name="moderation_detail" rows="2" placeholder="Detallá el por qué de la baja para notificar al autor..." required)
+                  button.button.button--danger.button--small(type="submit") Confirmar baja y notificar
       else
         .empty-state
-          h2 Sin publicaciones críticas
+          h3 Cola de denuncias despejada
           p.text-muted No hay publicaciones con más de 3 denunciantes distintos pendientes de revisión.
+
+  section.page-section
+    .panel
+      .section-head
+        div
+          span.section-eyebrow Revisión de reclamos
+          h2 Apelaciones de autores (#{pendingAppeals ? pendingAppeals.length : 0})
+        p.section-description Solicitudes de autores cuyas publicaciones fueron dadas de baja y piden una segunda revisión.
+
+      if pendingAppeals && pendingAppeals.length
+        .val-list
+          each appeal in pendingAppeals
+            article.val-card
+              .val-card__top
+                .val-card__media
+                  if appeal.post && appeal.post.media && appeal.post.media.length
+                    img(src=appeal.post.media[0].url alt=appeal.post.title)
+                  else
+                    .val-card__placeholder Obra
+                .val-card__info
+                  .val-card__badges
+                    span.val-pill.val-pill--warn Apelación pendiente
+                    span.text-muted(style="font-size:0.85rem;")= new Date(appeal.created_at).toLocaleString("es-AR")
+                  h3.val-card__title= appeal.post ? `#${appeal.post.id} — ${appeal.post.title}` : "Publicación"
+                  p.text-muted(style="margin: 0;")
+                    | Autor: 
+                    strong= appeal.reporter ? appeal.reporter.username : "Usuario"
+                  .val-appeal-quote
+                    strong Justificación del autor:
+                    p(style="margin: 4px 0 0;")= appeal.description
+
+              .val-actions-grid
+                form.val-action-box(action=`/validator/appeals/${appeal.id}/resolve` method="POST")
+                  input(type="hidden" name="decision" value="approve")
+                  h4 Aceptar apelación
+                  .form-field
+                    label(for=`approve-note-${appeal.id}`) Mensaje al autor (opcional)
+                    input.form-input(id=`approve-note-${appeal.id}` type="text" name="validator_note" placeholder="Ej. Se restauró tras verificar la licencia")
+                  button.button.button--dark.button--small(type="submit") Aprobar y restaurar publicación
+
+                form.val-action-box.val-action-box--danger(action=`/validator/appeals/${appeal.id}/resolve` method="POST")
+                  input(type="hidden" name="decision" value="reject")
+                  h4 Rechazar apelación
+                  .form-field
+                    label(for=`reject-note-${appeal.id}`) Motivo del rechazo (opcional)
+                    input.form-input(id=`reject-note-${appeal.id}` type="text" name="validator_note" placeholder="Ej. La infracción persiste tras revisión")
+                  button.button.button--danger.button--small(type="submit") Mantener baja
+      else
+        .empty-state
+          p.text-muted No hay apelaciones pendientes por el momento.
+
+  if recentModerations && recentModerations.length
+    section.page-section
+      .panel
+        span.section-eyebrow Auditoría
+        h2 Resoluciones recientes
+        .val-history
+          each item in recentModerations
+            .val-history__row
+              div
+                strong= item.post ? `#${item.post.id} ${item.post.title}` : "Publicación"
+                span.text-muted(style="margin-left: 8px;")= `· ${item.reason}`
+              div(style="display:flex; align-items:center; gap:8px;")
+                span.val-pill(class=item.status === "appeal_approved" ? "val-pill--ok" : "val-pill--neutral")
+                  if item.status === "moderation_removed"
+                    | Baja aplicada
+                  else if item.status === "appeal_approved"
+                    | Apelación aprobada
+                  else if item.status === "appeal_rejected"
+                    | Apelación rechazada
+                  else
+                    | #{item.status}
+                span.text-muted(style="font-size:0.8rem;")= new Date(item.updated_at).toLocaleDateString("es-AR")
