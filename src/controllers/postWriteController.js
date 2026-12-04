@@ -135,6 +135,7 @@ const getActiveReportCount = async (postId) => {
     return Report.count({
         where: {
             post_id: postId,
+            comment_id: null,
             status: {
                 [Op.in]: ACTIVE_REPORT_STATUSES
             }
@@ -183,41 +184,66 @@ const syncPostTags = async (postId, rawTags, transaction) => {
     }
 };
 
-const resolveMediaSource = async (req) => {
-    if (req.file) {
+const resolveMediaSources = async (req) => {
+    const files = Array.isArray(req.files) && req.files.length
+        ? req.files
+        : (req.file ? [req.file] : []);
+
+    if (files.length) {
         if (!isSupabaseStorageConfigured()) {
             throw new Error("La subida de imágenes requiere configurar Supabase Storage en el servidor.");
         }
 
-        return uploadPostImageToStorage({
-            file: req.file,
-            userId: req.currentUser.id
-        });
+        const uploaded = [];
+        try {
+            for (const file of files) {
+                const result = await uploadPostImageToStorage({
+                    file,
+                    userId: req.currentUser.id
+                });
+                uploaded.push(result);
+            }
+            return uploaded;
+        } catch (error) {
+            await cleanupUploadedMedia(uploaded);
+            throw error;
+        }
     }
 
-    return {
-        publicUrl: req.body.media_url ? req.body.media_url.trim() : "",
-        storagePath: null
-    };
+    const manualUrl = req.body.media_url ? req.body.media_url.trim() : "";
+
+    return manualUrl
+        ? [{ publicUrl: manualUrl, storagePath: null }]
+        : [];
 };
 
-const cleanupUploadedMedia = async (uploadedMedia) => {
-    if (!uploadedMedia || !uploadedMedia.storagePath) {
+const cleanupUploadedMedia = async (uploadedMediaList) => {
+    if (!Array.isArray(uploadedMediaList) || !uploadedMediaList.length) {
         return;
     }
 
-    try {
-        await removePostImage(uploadedMedia.storagePath);
-    } catch (error) {
-        console.error(error.message);
+    for (const uploadedMedia of uploadedMediaList) {
+        if (!uploadedMedia || !uploadedMedia.storagePath) {
+            continue;
+        }
+
+        try {
+            await removePostImage(uploadedMedia.storagePath);
+        } catch (error) {
+            console.error(error.message);
+        }
     }
 };
 
 const create = async (req, res, next) => {
     const values = buildValuesFromRequest(req);
     const license = normalizeMediaLicense(values.license_option, values.license_custom);
-    const hasMediaSource = Boolean(values.media_url || req.file);
-    let uploadedMedia = null;
+    const uploadedFiles = Array.isArray(req.files) && req.files.length
+        ? req.files
+        : (req.file ? [req.file] : []);
+    const hasMediaSource = Boolean(values.media_url || uploadedFiles.length);
+    const tagNames = normalizeTagNames(values.tags);
+    let uploadedMediaList = [];
     let transaction = null;
 
     try {
@@ -227,6 +253,14 @@ const create = async (req, res, next) => {
 
         if (!values.title) {
             return renderCreateForm(res, "El título es obligatorio.", values);
+        }
+
+        if (!hasMediaSource) {
+            return renderCreateForm(res, "Debes subir al menos 1 imagen o ingresar una URL válida.", values);
+        }
+
+        if (!tagNames.length) {
+            return renderCreateForm(res, "Debes ingresar al menos 1 etiqueta (tag).", values);
         }
 
         if (hasInvalidTagLength(values.tags)) {
@@ -241,7 +275,7 @@ const create = async (req, res, next) => {
             return renderCreateForm(res, "La marca de agua no puede superar los 100 caracteres.", values);
         }
 
-        uploadedMedia = await resolveMediaSource(req);
+        uploadedMediaList = await resolveMediaSources(req);
         transaction = await sequelize.transaction();
 
         const now = new Date();
@@ -255,15 +289,17 @@ const create = async (req, res, next) => {
             updated_at: now
         }, { transaction });
 
-        if (uploadedMedia.publicUrl) {
-            await Media.create({
-                post_id: post.id,
-                type: "image",
-                url: uploadedMedia.publicUrl,
-                license,
-                watermark_text: values.watermark_text || null,
-                created_at: now
-            }, { transaction });
+        for (const uploadedMedia of uploadedMediaList) {
+            if (uploadedMedia.publicUrl) {
+                await Media.create({
+                    post_id: post.id,
+                    type: "image",
+                    url: uploadedMedia.publicUrl,
+                    license,
+                    watermark_text: values.watermark_text || null,
+                    created_at: now
+                }, { transaction });
+            }
         }
 
         await syncPostTags(post.id, values.tags, transaction);
@@ -275,11 +311,12 @@ const create = async (req, res, next) => {
             await transaction.rollback();
         }
 
-        await cleanupUploadedMedia(uploadedMedia);
+        await cleanupUploadedMedia(uploadedMediaList);
 
         if (
             error.message === "La subida de imágenes requiere configurar Supabase Storage en el servidor."
             || error.message === "No se pudo subir la imagen a Supabase Storage."
+            || error.message.startsWith("Supabase Storage error")
         ) {
             return renderCreateForm(res, error.message, values);
         }
@@ -291,8 +328,12 @@ const create = async (req, res, next) => {
 const update = async (req, res, next) => {
     const values = buildValuesFromRequest(req);
     const license = normalizeMediaLicense(values.license_option, values.license_custom);
-    const hasMediaSource = Boolean(values.media_url || req.file);
-    let uploadedMedia = null;
+    const uploadedFiles = Array.isArray(req.files) && req.files.length
+        ? req.files
+        : (req.file ? [req.file] : []);
+    const hasMediaSource = Boolean(values.media_url || uploadedFiles.length);
+    const tagNames = normalizeTagNames(values.tags);
+    let uploadedMediaList = [];
     let transaction = null;
 
     try {
@@ -337,6 +378,15 @@ const update = async (req, res, next) => {
             return renderEditForm(res, post, "El título es obligatorio.", values);
         }
 
+        const currentMediaList = post.media || [];
+        if (!hasMediaSource && !currentMediaList.length) {
+            return renderEditForm(res, post, "La publicación debe tener al menos 1 imagen.", values);
+        }
+
+        if (!tagNames.length) {
+            return renderEditForm(res, post, "Debes ingresar al menos 1 etiqueta (tag).", values);
+        }
+
         if (hasInvalidTagLength(values.tags)) {
             return renderEditForm(res, post, "Cada tag debe tener como máximo 50 caracteres.", values);
         }
@@ -349,7 +399,7 @@ const update = async (req, res, next) => {
             return renderEditForm(res, post, "La marca de agua no puede superar los 100 caracteres.", values);
         }
 
-        uploadedMedia = await resolveMediaSource(req);
+        uploadedMediaList = await resolveMediaSources(req);
         transaction = await sequelize.transaction();
 
         await post.update({
@@ -358,28 +408,72 @@ const update = async (req, res, next) => {
             comments_enabled: values.comments_enabled
         }, { transaction });
 
-        const currentMedia = post.media && post.media.length ? post.media[0] : null;
-        const finalMediaUrl = uploadedMedia.publicUrl;
+        if (uploadedFiles.length) {
+            // Reemplazar imágenes existentes con las nuevas subidas
+            await Media.destroy({
+                where: { post_id: post.id },
+                transaction
+            });
 
-        if (finalMediaUrl) {
+            const now = new Date();
+            for (const uploadedMedia of uploadedMediaList) {
+                if (uploadedMedia.publicUrl) {
+                    await Media.create({
+                        post_id: post.id,
+                        type: "image",
+                        url: uploadedMedia.publicUrl,
+                        license,
+                        watermark_text: values.watermark_text || null,
+                        created_at: now
+                    }, { transaction });
+                }
+            }
+        } else if (values.media_url) {
+            const currentMedia = currentMediaList.length ? currentMediaList[0] : null;
             if (currentMedia) {
                 await currentMedia.update({
-                    url: finalMediaUrl,
+                    url: values.media_url,
                     license,
                     watermark_text: values.watermark_text || null
                 }, { transaction });
+                // Actualizar licencia/marca de agua en imágenes adicionales si las hay
+                if (currentMediaList.length > 1) {
+                    await Media.update(
+                        {
+                            license,
+                            watermark_text: values.watermark_text || null
+                        },
+                        {
+                            where: {
+                                post_id: post.id,
+                                id: { [Op.ne]: currentMedia.id }
+                            },
+                            transaction
+                        }
+                    );
+                }
             } else {
                 await Media.create({
                     post_id: post.id,
                     type: "image",
-                    url: finalMediaUrl,
+                    url: values.media_url,
                     license,
                     watermark_text: values.watermark_text || null,
                     created_at: new Date()
                 }, { transaction });
             }
-        } else if (currentMedia) {
-            await currentMedia.destroy({ transaction });
+        } else if (currentMediaList.length) {
+            // Mantener las imágenes existentes y actualizar licencia / marca de agua
+            await Media.update(
+                {
+                    license,
+                    watermark_text: values.watermark_text || null
+                },
+                {
+                    where: { post_id: post.id },
+                    transaction
+                }
+            );
         }
 
         await syncPostTags(post.id, values.tags, transaction);
@@ -391,11 +485,12 @@ const update = async (req, res, next) => {
             await transaction.rollback();
         }
 
-        await cleanupUploadedMedia(uploadedMedia);
+        await cleanupUploadedMedia(uploadedMediaList);
 
         if (
             error.message === "La subida de imágenes requiere configurar Supabase Storage en el servidor."
             || error.message === "No se pudo subir la imagen a Supabase Storage."
+            || error.message.startsWith("Supabase Storage error")
         ) {
             const postId = parsePostId(req.params.id);
             const post = postId ? await getEditablePost(postId) : null;

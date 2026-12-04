@@ -20,8 +20,9 @@ block content
           textarea#description.form-textarea(name="description")= values.description
 
         .form-field
-          label(for="media_file") Reemplazar imagen desde archivo
-          input#media_file.form-input(type="file" name="media_file" accept="image/jpeg,image/png,image/webp")
+          label(for="media_file") Reemplazar imágenes desde archivo (1 o más)
+          input#media_file.form-input(type="file" name="media_file" accept="image/jpeg,image/png,image/webp" multiple)
+          small.form-hint Opcional: si subís nuevas imágenes, reemplazarán las actuales (máx. 5 archivos, 3 MB c/u).
 
         .form-field
           label(for="media_url") URL manual de imagen
@@ -45,8 +46,8 @@ block content
           input#watermark_text.form-input(type="text" name="watermark_text" maxlength="100" value=values.watermark_text placeholder="Opcional, visible sobre la imagen")
 
         .form-field
-          label(for="tags") Tags
-          input#tags.form-input(type="text" name="tags" value=values.tags placeholder="paisaje, noche, urbano")
+          label(for="tags") Tags (obligatorio, separados por coma)
+          input#tags.form-input(type="text" name="tags" required value=values.tags placeholder="paisaje, noche, urbano")
 
         label.form-checkbox(for="comments_enabled")
           input#comments_enabled(type="checkbox" name="comments_enabled" checked=values.comments_enabled)

@@ -18,10 +18,17 @@ const upload = multer({
     }
 });
 
+const MAX_POST_IMAGES_COUNT = 5;
+
 const uploadPostImage = (req, res, next) => {
-    upload.single("media_file")(req, res, (error) => {
+    upload.array("media_file", MAX_POST_IMAGES_COUNT)(req, res, (error) => {
         if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
-            req.fileUploadErrorMessage = "La imagen no puede superar los 3 MB.";
+            req.fileUploadErrorMessage = "Cada imagen no puede superar los 3 MB.";
+            return next();
+        }
+
+        if (error instanceof multer.MulterError && error.code === "LIMIT_UNEXPECTED_FILE") {
+            req.fileUploadErrorMessage = `Podés subir hasta ${MAX_POST_IMAGES_COUNT} imágenes por publicación.`;
             return next();
         }
 
@@ -36,5 +43,6 @@ const uploadPostImage = (req, res, next) => {
 module.exports = {
     uploadPostImage,
     upload,
-    MAX_POST_IMAGE_SIZE_BYTES
+    MAX_POST_IMAGE_SIZE_BYTES,
+    MAX_POST_IMAGES_COUNT
 };

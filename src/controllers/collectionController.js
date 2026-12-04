@@ -200,10 +200,52 @@ const addItem = async (req, res, next) => {
     }
 };
 
+const favoritePost = async (req, res, next) => {
+    try {
+        const postId = parsePostId(req.params.id);
+        if (!postId) {
+            return res.redirect("/posts");
+        }
+
+        const post = await Post.findByPk(postId);
+        if (!post) {
+            return res.redirect("/posts");
+        }
+
+        const [favCollection] = await Collection.findOrCreate({
+            where: {
+                user_id: req.currentUser.id,
+                name: "⭐ Favoritos"
+            },
+            defaults: {
+                user_id: req.currentUser.id,
+                name: "⭐ Favoritos"
+            }
+        });
+
+        await CollectionItem.findOrCreate({
+            where: {
+                collection_id: favCollection.id,
+                post_id: post.id
+            },
+            defaults: {
+                collection_id: favCollection.id,
+                post_id: post.id,
+                created_at: new Date()
+            }
+        });
+
+        return res.redirect(`/posts/${post.id}?success=${encodeURIComponent("Publicación guardada en tu colección de Favoritos ⭐")}`);
+    } catch (error) {
+        return next(error);
+    }
+};
+
 module.exports = {
     index,
     showCreateForm,
     create,
     show,
-    addItem
+    addItem,
+    favoritePost
 };
