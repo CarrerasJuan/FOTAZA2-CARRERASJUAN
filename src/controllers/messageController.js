@@ -1,15 +1,28 @@
-const { Message, Interest, Post, User, Notification } = require("../models");
+const { Message, Interest, Post, Media, User, Notification } = require("../models");
+
+const renderNotFound = (res, message = "Conversación no encontrada.") => {
+    return res.status(404).render("error", {
+        title: "Error 404",
+        statusCode: 404,
+        message
+    });
+};
 
 const showChat = async (req, res, next) => {
     try {
         const interestId = Number.parseInt(req.params.interestId, 10);
 
         if (!Number.isInteger(interestId) || interestId <= 0) {
-            return res.status(404).render("404", { title: "No encontrado" });
+            return renderNotFound(res);
         }
 
         const interest = await Interest.findByPk(interestId, {
             include: [
+                {
+                    model: User,
+                    as: "user",
+                    attributes: ["id", "username", "avatar_url"]
+                },
                 {
                     model: Post,
                     as: "post",
@@ -17,44 +30,66 @@ const showChat = async (req, res, next) => {
                         {
                             model: User,
                             as: "user",
-                            attributes: ["id", "username"]
+                            attributes: ["id", "username", "avatar_url"]
+                        },
+                        {
+                            model: Media,
+                            as: "media",
+                            attributes: ["id", "type", "url"]
                         }
                     ]
                 }
             ]
         });
 
-        if (!interest) {
-            return res.status(404).render("404", { title: "No encontrado" });
+        if (!interest || !interest.post) {
+            return renderNotFound(res);
         }
 
         // Solo el interesado o el autor del post pueden ver el chat
-        const isParticipant = req.currentUser.id === interest.user_id
-            || req.currentUser.id === interest.post.user_id;
+        const isOwner = req.currentUser.id === interest.post.user_id;
+        const isInterested = req.currentUser.id === interest.user_id;
 
-        if (!isParticipant) {
-            return res.status(403).send("No tienes permiso para acceder a este chat.");
+        if (!isOwner && !isInterested) {
+            return res.status(403).render("error", {
+                title: "Error 403",
+                statusCode: 403,
+                message: "No tienes permiso para acceder a este chat."
+            });
         }
 
-        const messages = await Message.findAll({
-            where: { interest_id: interest.id },
-            include: [
-                {
-                    model: User,
-                    as: "sender",
-                    attributes: ["id", "username"]
-                }
-            ],
-            order: [["created_at", "ASC"]]
-        });
+        const [messages, currentUserProfile] = await Promise.all([
+            Message.findAll({
+                where: { interest_id: interest.id },
+                include: [
+                    {
+                        model: User,
+                        as: "sender",
+                        attributes: ["id", "username", "avatar_url"]
+                    }
+                ],
+                order: [["created_at", "ASC"]]
+            }),
+            User.findByPk(req.currentUser.id, {
+                attributes: ["id", "username", "avatar_url"]
+            })
+        ]);
+
+        const otherUser = isOwner ? interest.user : interest.post.user;
+        const postThumbnail = interest.post.media && interest.post.media.length
+            ? interest.post.media[0].url
+            : null;
 
         return res.status(200).render("interests/chat", {
-            title: "Conversación",
+            title: otherUser ? `Chat con ${otherUser.username}` : "Conversación",
             interest,
             messages,
             currentUserId: req.currentUser.id,
-            isOwner: req.currentUser.id === interest.post.user_id,
-            isInterested: req.currentUser.id === interest.user_id
+            currentUserProfile: currentUserProfile || req.currentUser,
+            otherUser,
+            postThumbnail,
+            isOwner,
+            isInterested
         });
     } catch (error) {
         return next(error);

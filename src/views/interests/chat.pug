@@ -1,35 +1,80 @@
 extends ../layouts/main
 
 block content
-  section.page-section
-    .panel
-      span.section-eyebrow Conversación
-      h1= interest.post ? interest.post.title : "Chat"
-      p.text-muted
-        if isOwner
-          | Hablando con el usuario interesado
-        else
-          | Hablando con el autor de la publicación
-      .inline-actions
-        a.button.button--ghost(href="/interests") Volver a intereses
-        if interest.post
-          a.button.button--ghost(href=`/posts/${interest.post.id}`) Ver publicación
+  mixin chatAvatar(userObj, sizeClass)
+    - const displayName = userObj && userObj.username ? userObj.username : "U"
+    if userObj && userObj.avatar_url
+      img.chat-avatar(src=userObj.avatar_url alt=displayName class=sizeClass)
+    else
+      span.chat-avatar.chat-avatar--fallback(class=sizeClass)= displayName.charAt(0).toUpperCase()
 
   section.page-section
-    .chat-box
-      if messages.length
-        each message in messages
-          .chat-message(class=message.sender_id === currentUserId ? "chat-message--sent" : "chat-message--received")
-            .chat-message__sender= message.sender ? message.sender.username : "Usuario"
-            .chat-message__content= message.content
-            .chat-message__time
-              - const date = new Date(message.created_at)
-              | #{date.toLocaleDateString()} #{date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-      else
-        .empty-state
-          p Sin mensajes todavía. Escribí el primero para contactar al usuario.
+    .chat-shell
+      header.chat-header
+        .chat-header__user
+          +chatAvatar(otherUser, "chat-avatar--lg")
+          .chat-header__meta
+            .chat-header__title-row
+              if otherUser
+                a.chat-header__name(href=`/users/${otherUser.id}`)= otherUser.username
+              else
+                span.chat-header__name Usuario
+              span.chat-header__role= isOwner ? "Interesado en tu obra" : "Autor de la publicación"
+            if interest.post
+              .chat-header__post-pill
+                if postThumbnail
+                  img.chat-header__thumb(src=postThumbnail alt=interest.post.title)
+                span Publicación: 
+                  strong= interest.post.title
+        .chat-header__actions
+          if interest.post
+            a.button.button--soft.button--small(href=`/posts/${interest.post.id}`) Ver obra
+          a.button.button--ghost.button--small(href="/interests") ← Volver
 
-    form.chat-form(action=`/interests/${interest.id}/chat` method="POST")
-      .form-field
-        textarea#chat-input.form-textarea(name="content" rows="2" placeholder="Escribí un mensaje..." required)
-      button.button.button--dark(type="submit") Enviar
+      .chat-box#chat-box
+        if interest.message
+          - const starterIsMine = interest.user_id === currentUserId
+          - const starterUser = starterIsMine ? currentUserProfile : interest.user
+          .chat-row(class=starterIsMine ? "chat-row--sent" : "chat-row--received")
+            unless starterIsMine
+              +chatAvatar(starterUser, "chat-avatar--sm")
+            .chat-message(class=starterIsMine ? "chat-message--sent" : "chat-message--received")
+              .chat-message__sender= `${starterUser ? starterUser.username : "Interesado"} · Interés inicial`
+              .chat-message__content= interest.message
+              .chat-message__time
+                - const initDate = new Date(interest.created_at)
+                | #{initDate.toLocaleDateString("es-AR")} #{initDate.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}
+            if starterIsMine
+              +chatAvatar(starterUser, "chat-avatar--sm")
+
+        if messages.length
+          each message in messages
+            - const isMine = message.sender_id === currentUserId
+            - const senderObj = message.sender || (isMine ? currentUserProfile : otherUser)
+            .chat-row(class=isMine ? "chat-row--sent" : "chat-row--received")
+              unless isMine
+                +chatAvatar(senderObj, "chat-avatar--sm")
+              .chat-message(class=isMine ? "chat-message--sent" : "chat-message--received")
+                .chat-message__sender= senderObj ? senderObj.username : "Usuario"
+                .chat-message__content= message.content
+                .chat-message__time
+                  - const date = new Date(message.created_at)
+                  | #{date.toLocaleDateString("es-AR")} #{date.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}
+              if isMine
+                +chatAvatar(senderObj, "chat-avatar--sm")
+        else if !interest.message
+          .chat-empty
+            p Sin mensajes todavía. Escribí el primero para coordinar los detalles.
+
+      form.chat-composer(action=`/interests/${interest.id}/chat` method="POST")
+        +chatAvatar(currentUserProfile, "chat-avatar--sm")
+        textarea#chat-input.chat-composer__input(name="content" rows="1" placeholder="Escribí un mensaje..." required)
+        button.button.button--dark.button--small.chat-composer__send(type="submit") Enviar
+
+  script.
+    (function () {
+      var box = document.getElementById("chat-box");
+      if (box) {
+        box.scrollTop = box.scrollHeight;
+      }
+    })();
