@@ -831,23 +831,17 @@ select {
 
 .detail-card__hero-media {
   background: #f3efe8;
-  min-height: 240px;
 }
 
 .detail-card__media-frame {
   position: relative;
-  display: flex;
-  justify-content: center;
-  align-items: center;
   overflow: hidden;
 }
 
 .detail-card__hero-media > .detail-card__media-frame img {
   width: 100%;
   height: auto;
-  max-height: 760px;
-  object-fit: contain;
-  object-position: center;
+  display: block;
 }
 
 .detail-card__watermark {
