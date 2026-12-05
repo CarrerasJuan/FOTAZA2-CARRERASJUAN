@@ -830,19 +830,24 @@ select {
 }
 
 .detail-card__hero-media {
-  background: #eee7dd;
-  min-height: 320px;
+  background: #f3efe8;
+  min-height: 240px;
 }
 
 .detail-card__media-frame {
   position: relative;
-  min-height: 320px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
 }
 
-.detail-card__hero-media img {
+.detail-card__hero-media > .detail-card__media-frame img {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto;
+  max-height: 760px;
+  object-fit: contain;
+  object-position: center;
 }
 
 .detail-card__watermark {
@@ -2016,6 +2021,7 @@ select {
 
 .feed-card__media--social img {
   border-radius: 0;
+  object-position: center 20%;
 }
 
 .feed-card__multi-pill {
@@ -2249,7 +2255,6 @@ select {
 
 .detail-card__hero-media img {
   border-radius: 0;
-  max-height: 620px;
 }
 
 .detail-gallery {
