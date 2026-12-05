@@ -36,32 +36,41 @@ block content
   -   }
   -   return text;
   - }
+  - const normalizeLicenseLabel = (license) => {
+  -   if (!license) return null;
+  -   const lower = String(license).trim().toLowerCase();
+  -   if (lower === "standard") return "Estándar";
+  -   if (lower === "public-domain") return "Dominio público";
+  -   if (lower === "cc-by") return "CC BY";
+  -   if (lower === "cc-by-nc") return "CC BY-NC";
+  -   if (lower === "copyright") return "Copyright";
+  -   return license;
+  - }
   - const getRatingAverage = (ratings) => {
   -   if (!ratings || !ratings.length) return null;
   -   const avg = ratings.reduce((sum, rating) => sum + Number(rating.points || 0), 0) / ratings.length;
-  -   return avg.toFixed(1);
+  -   return avg % 1 === 0 ? avg.toFixed(0) : avg.toFixed(1);
   - }
-  - const buildStars = (value) => {
-  -   const score = Math.max(0, Math.min(5, Math.round(Number(value) || 0)));
-  -   return "★".repeat(score) + "☆".repeat(5 - score);
-  - }
+
   section.page-section
-    .panel
-      span.section-eyebrow Feed visual
-      h1= title || "Publicaciones"
-      p.section-description= feedDescription || "Explorá el contenido publicado por la comunidad, abrí detalles, seguí autores y navegá por tags."
-      .inline-actions
-        if sessionUser
-          a.button.button--dark(href="/posts/create") Crear publicación
-        if currentTag
-          a.button.button--ghost(href="/posts") Quitar filtro
+    .panel.panel--spotlight.feed-hero
+      .feed-hero__top
+        div
+          span.section-eyebrow.section-eyebrow--blue Feed comunitario
+          h1(style="margin: 0 0 8px;")= title || "Publicaciones"
+          p.section-description(style="margin: 0;")= feedDescription || "Explorá obras de la comunidad, interactuá con autores y navegá por etiquetas."
+        .feed-hero__actions
+          if sessionUser
+            a.button.button--dark(href="/posts/create") + Nueva publicación
+          if currentTag
+            a.button.button--ghost(href="/posts") Quitar filtro
 
   if currentTag
     section.page-section
       .panel
         span.section-eyebrow Tag activo
-        h2= normalizeTagLabel(currentTag.name) || "Selección curada"
-        p.text-muted Estás viendo publicaciones relacionadas con este tag.
+        h2= `#${normalizeTagLabel(currentTag.name) || "Selección"}`
+        p.text-muted Estás viendo publicaciones etiquetadas con este tema.
 
   section.page-section
     if posts.length
@@ -73,61 +82,103 @@ block content
           - const ratingCount = post.ratings && post.ratings.length ? post.ratings.length : 0
           - const ratingAverage = getRatingAverage(post.ratings)
           - const postComments = post.comments || []
-          - const latestComments = postComments.slice(0, 2)
-          article.feed-card(id=`post-${post.id}`)
-            .feed-card__media
+          - const latestComments = postComments.slice(-2)
+          - const authorName = post.user ? post.user.username : "Usuario"
+          - const licenseRaw = post.primaryMedia && post.primaryMedia.license ? String(post.primaryMedia.license).trim().toLowerCase() : ""
+          - const licenseLabel = post.primaryMedia ? normalizeLicenseLabel(post.primaryMedia.license) : null
+          - const isProtectedLicense = licenseRaw && !["standard", "public-domain", "cc-by"].includes(licenseRaw)
+
+          article.feed-card.feed-card--social(id=`post-${post.id}`)
+            header.feed-card__header
+              .feed-card__author
+                if post.user && post.user.avatar_url
+                  img.feed-card__avatar(src=post.user.avatar_url alt=authorName)
+                else
+                  span.feed-card__avatar.feed-card__avatar--fallback= authorName.charAt(0).toUpperCase()
+                .feed-card__author-meta
+                  if post.user
+                    a.feed-card__author-name(href=`/users/${post.user.id}`)= authorName
+                  else
+                    span.feed-card__author-name= authorName
+                  if post.created_at
+                    span.feed-card__date= new Date(post.created_at).toLocaleDateString("es-AR", { day: "numeric", month: "short", year: "numeric" })
+              if licenseLabel
+                span.feed-license-pill(class=isProtectedLicense ? "feed-license-pill--protected" : "")= licenseLabel
+
+            .feed-card__media.feed-card__media--social
               if post.canShowPrimaryMedia && post.primaryMedia && post.primaryMedia.type === "image"
-                img(src=post.primaryMedia.url alt=displayTitle)
+                a.feed-card__media-link(href=`/posts/${post.id}`)
+                  img(src=post.primaryMedia.url alt=displayTitle)
+                  if post.media && post.media.length > 1
+                    span.feed-card__multi-pill= `1/${post.media.length} fotos`
               else if post.isMediaRestrictedForAnonymous
-                .media-guard.media-guard--soft.media-guard--card
+                a.media-guard.media-guard--soft.media-guard--card(href=`/posts/${post.id}`)
                   span.media-guard__eyebrow Vista limitada
-                  strong Contenido restringido
-                  p.text-muted Disponible solo para usuarios registrados o limitado por licencia.
+                  strong Contenido protegido con Copyright
+                  p.text-muted Iniciá sesión para visualizar esta obra.
               else
-                .media-guard.media-guard--soft.media-guard--card
+                a.media-guard.media-guard--soft.media-guard--card(href=`/posts/${post.id}`)
                   span.media-guard__eyebrow Sin vista previa
                   strong= displayTitle
-                  p.text-muted Contenido visual disponible dentro de la comunidad.
+                  p.text-muted Ver detalle completo de la publicación.
+
             .feed-card__body
-              h2.feed-card__title= displayTitle
-              .feed-meta
-                span= post.user ? `Por ${post.user.username}` : "Sin usuario"
-                span.feed-rating
+              .feed-stats-bar
+                span.feed-stat
                   if ratingCount
-                    | #{buildStars(ratingAverage)} #{ratingAverage} · #{ratingCount} valoraciones
+                    span.feed-stat__star ★
+                    strong= ratingAverage
+                    span.text-muted= `(${ratingCount})`
                   else
-                    | Sin valoraciones todavía
-                span= post.comments_enabled ? "Comentarios abiertos" : "Comentarios cerrados"
-              if displayDescription
-                p.text-muted= displayDescription
-              .feed-meta
-                span(data-comment-count data-empty-label="Sin comentarios todavia" data-singular-label="1 comentario" data-plural-label="comentarios")= postComments.length ? `${postComments.length} comentarios` : "Sin comentarios todavia"
-              if latestComments.length
-                .comment-list.comment-list--feed(data-comment-list)
-                  each comment in latestComments
-                    article.comment-item.comment-item--feed(data-comment-item)
-                      strong= comment.user ? comment.user.username : "Usuario"
-                      p.text-muted= comment.content
-                      if sessionUser && (sessionUser.id === comment.user_id || sessionUser.id === post.user_id)
-                        form.comment-item__actions(action=`/posts/${post.id}/comments/${comment.id}/delete` method="POST" data-comment-delete-form)
-                          input(type="hidden" name="redirect_to" value=`/posts#post-${post.id}`)
-                          button.button.button--ghost.button--small(type="submit") Eliminar comentario
-              else
-                p.text-muted(data-comment-empty-state) Todavia no hay conversacion en esta publicacion.
-              if sessionUser && post.comments_enabled
-                form.form-grid.form-grid--compact(action=`/posts/${post.id}/comments` method="POST")
-                  input(type="hidden" name="redirect_to" value=`/posts#post-${post.id}`)
-                  .form-field
-                    label.sr-only(for=`comment-${post.id}`) Comentario rápido
-                    textarea.form-textarea.form-textarea--compact(id=`comment-${post.id}` name="content" rows="2" placeholder="Sumate a la conversación")
-                  .inline-actions
-                    button.button.button--soft.button--small(type="submit") Comentar
+                    span.text-muted ☆ Sin votos
+                span.feed-stat(data-comment-count data-empty-label="💬 0" data-singular-label="💬 1 comentario" data-plural-label="comentarios")
+                  if postComments.length === 0
+                    | 💬 0
+                  else if postComments.length === 1
+                    | 💬 1 comentario
+                  else
+                    | 💬 #{postComments.length} comentarios
+                span.feed-comments-status(class=post.comments_enabled ? "is-open" : "is-closed")
+                  = post.comments_enabled ? "Abiertos" : "Cerrados"
+
+              div
+                h2.feed-card__title
+                  a(href=`/posts/${post.id}`)= displayTitle
+                if displayDescription
+                  p.feed-card__desc= displayDescription
+
               if displayTags.length
-                .badge-row
-                  each tag in displayTags
-                    a.badge.badge--link(href=`/posts/tags/${tag.id}`)= tag.label
-              .inline-actions
-                a.button.button--dark.button--small(href=`/posts/${post.id}`) Ver detalle
+                .badge-row.badge-row--compact
+                  each tag in displayTags.slice(0, 4)
+                    a.badge.badge--link.badge--compact(href=`/posts/tags/${tag.id}`)= `#${tag.label}`
+
+              .feed-comments
+                if latestComments.length
+                  .comment-list.comment-list--social(data-comment-list)
+                    each comment in latestComments
+                      .comment-row-compact(data-comment-item)
+                        .comment-row-compact__text
+                          strong= comment.user ? comment.user.username : "Usuario"
+                          |  #{comment.content ? String(comment.content).replace(/<[^>]*>/g, "") : ""}
+                        - const canDeleteComment = sessionUser && (sessionUser.id === comment.user_id || sessionUser.id === post.user_id || sessionUser.role === "validator")
+                        if canDeleteComment
+                          form.comment-row-compact__del(action=`/posts/${post.id}/comments/${comment.id}/delete` method="POST" data-comment-delete-form)
+                            input(type="hidden" name="redirect_to" value=`/posts#post-${post.id}`)
+                            button.comment-row-compact__del-btn(type="submit" title="Eliminar comentario" aria-label="Eliminar comentario") ✕
+                  if postComments.length > 2
+                    a.feed-comments__more(href=`/posts/${post.id}`)= `Ver los ${postComments.length} comentarios →`
+                else
+                  p.text-muted.feed-comments__empty(data-comment-empty-state) Sin comentarios aún.
+
+                if sessionUser && post.comments_enabled
+                  form.feed-comment-form(action=`/posts/${post.id}/comments` method="POST")
+                    input(type="hidden" name="redirect_to" value=`/posts#post-${post.id}`)
+                    label.sr-only(for=`comment-${post.id}`) Comentario rápido
+                    input.feed-comment-form__input(id=`comment-${post.id}` type="text" name="content" placeholder="Agregá un comentario..." required)
+                    button.feed-comment-form__btn(type="submit") Publicar
+
+              .feed-card__footer
+                a.button.button--dark.button--small(href=`/posts/${post.id}` style="width: 100%;") Ver publicación
     else
       .empty-state
         h2= emptyTitle || "Todavía no hay publicaciones"
