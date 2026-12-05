@@ -60,8 +60,28 @@ block content
     - const displayDescription = normalizeSeedDescription(post.description)
     - const displayTags = getVisibleTags(post.tags)
     - const displayLicense = primaryMedia ? normalizeLicense(primaryMedia.license) : null
+    - const authorName = post.user ? post.user.username : "Usuario"
+    - const licenseRaw = primaryMedia && primaryMedia.license ? String(primaryMedia.license).trim().toLowerCase() : ""
+    - const isProtectedLicense = licenseRaw && !["standard", "public-domain", "cc-by"].includes(licenseRaw)
+
     section.page-section.detail-grid
       article.detail-card
+        header.detail-card__author-bar
+          .feed-card__author
+            if post.user && post.user.avatar_url
+              img.feed-card__avatar(src=post.user.avatar_url alt=authorName)
+            else
+              span.feed-card__avatar.feed-card__avatar--fallback= authorName.charAt(0).toUpperCase()
+            .feed-card__author-meta
+              a.feed-card__author-name(href=`/users/${post.user_id}`)= authorName
+              if post.created_at
+                span.feed-card__date= new Date(post.created_at).toLocaleDateString("es-AR", { day: "numeric", month: "long", year: "numeric" })
+          .detail-card__header-pills
+            if displayLicense
+              span.feed-license-pill(class=isProtectedLicense ? "feed-license-pill--protected" : "")= displayLicense
+            span.feed-comments-status(class=post.comments_enabled ? "is-open" : "is-closed")
+              = post.comments_enabled ? "Comentarios abiertos" : "Comentarios cerrados"
+
         .detail-card__hero
           .detail-card__hero-media
             if post.canShowPrimaryMedia && primaryMedia && primaryMedia.type === "image"
@@ -72,11 +92,11 @@ block content
                     each _ in [1, 2, 3, 4, 5, 6]
                       span.detail-card__watermark= watermarkLabel
               if post.visibleMedia && post.visibleMedia.length > 1
-                .grid(style="display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:0.75rem; margin-top:0.75rem;")
+                .detail-gallery
                   each extraMedia in post.visibleMedia.slice(1)
                     if extraMedia.type === "image"
-                      .detail-card__media-frame(style="border-radius:8px; overflow:hidden;")
-                        img(src=extraMedia.url alt=displayTitle style="width:100%; height:120px; object-fit:cover;")
+                      .detail-card__media-frame.detail-gallery__item
+                        img(src=extraMedia.url alt=displayTitle)
                         if watermarkLabel
                           .detail-card__watermark-grid(aria-hidden="true")
                             each _ in [1, 2]
@@ -84,35 +104,32 @@ block content
             else if post.isMediaRestrictedForAnonymous
               .media-guard.media-guard--soft.media-guard--detail
                 span.media-guard__eyebrow Vista limitada
-                strong Contenido restringido
+                strong Contenido protegido con Copyright
                 p.text-muted Disponible solo para usuarios registrados o limitado por licencia.
+
           .detail-card__content
             if formError
               .alert= formError
             if formSuccess
-              .alert(style="background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; padding:0.75rem 1rem; border-radius:6px; margin-bottom:1rem;")= formSuccess
-            h1.detail-card__title= displayTitle
-            .detail-meta
-              span= post.user ? `Por ${post.user.username}` : "Sin usuario"
-              span= post.status === "active" ? "Publicación activa" : `Estado: ${post.status}`
-              span= post.comments_enabled ? "Comentarios abiertos" : "Comentarios cerrados"
+              .alert.alert--success= formSuccess
+
+            .detail-title-row
+              h1.detail-card__title= displayTitle
               if currentUserOwnsPost
-                form(action=`/posts/${post.id}/toggle-comments` method="POST" style="display:inline-block; margin-left:0.5rem;")
+                form(action=`/posts/${post.id}/toggle-comments` method="POST" style="margin:0;")
                   button.button.button--ghost.button--small(type="submit")= post.comments_enabled ? "Cerrar comentarios" : "Reabrir comentarios"
-            if displayLicense
-              .badge-row
-                span.badge Licencia: #{displayLicense}
-                if primaryMedia.watermark_text
-                  span.badge Marca de agua: #{primaryMedia.watermark_text}
+
             if displayDescription
               p.section-description= displayDescription
-            .badge-row
-              a.badge.badge--link(href=`/users/${post.user_id}`) Ver perfil del autor
-              if displayTags.length
-                each tag in displayTags
-                  a.badge.badge--link(href=`/posts/tags/${tag.id}`)= tag.label
 
-            .metric-grid
+            if primaryMedia && primaryMedia.watermark_text || displayTags.length
+              .badge-row
+                if primaryMedia && primaryMedia.watermark_text
+                  span.badge Marca de agua: #{primaryMedia.watermark_text}
+                each tag in displayTags
+                  a.badge.badge--link(href=`/posts/tags/${tag.id}`)= `#${tag.label}`
+
+            .metric-grid(style="margin-top: 20px;")
               .metric
                 .metric__label Promedio
                 .metric__value.metric__value--stars
@@ -121,154 +138,167 @@ block content
                     - const avgValue = Number(ratingSummary.average)
                     | !{buildStars(avgValue)} #{displayAverage}
                   else
-                    | Sin valoraciones todavía
+                    | Sin votos
               .metric
                 .metric__label Valoraciones
-                .metric__value= ratingSummary && ratingSummary.total ? `${ratingSummary.total} registradas` : "0 valoraciones"
+                .metric__value= ratingSummary && ratingSummary.total ? `${ratingSummary.total} registradas` : "0"
               .metric
                 .metric__label Denuncias
                 .metric__value= typeof totalReports === "number" ? totalReports : 0
 
             .footer-link-row
-              a.button.button--ghost(href="/posts") Volver al listado
-              a.button.button--soft(href=`/search?q=${encodeURIComponent(post.title)}`) Buscar similares
+              a.button.button--ghost.button--small(href="/posts") ← Volver al feed
+              a.button.button--soft.button--small(href=`/search?q=${encodeURIComponent(post.title)}`) Buscar similares
+              a.button.button--soft.button--small(href=`/users/${post.user_id}`) Perfil del autor
               - const canManagePost = currentUserOwnsPost || (sessionUser && sessionUser.role === 'validator')
               if canManagePost
                 if currentUserOwnsPost && isEditBlocked
-                  span.text-muted No puedes editar esta publicación porque tiene denuncias activas.
+                  span.text-muted(style="font-size:0.88rem;") Edición bloqueada por denuncias activas.
                 else if currentUserOwnsPost
-                  a.button.button--dark(href=`/posts/${post.id}/edit`) Editar
+                  a.button.button--dark.button--small(href=`/posts/${post.id}/edit`) Editar
                 if !isEditBlocked
-                  form(action=`/posts/${post.id}/delete` method="POST")
-                    button.button.button--danger(type="submit") Eliminar
+                  form(action=`/posts/${post.id}/delete` method="POST" style="margin:0;")
+                    button.button.button--danger.button--small(type="submit") Eliminar
                 else if currentUserOwnsPost
-                  span.text-muted No puedes eliminar esta publicación porque tiene denuncias activas.
+                  span.text-muted(style="font-size:0.88rem;") Eliminación bloqueada por denuncias activas.
 
       aside.detail-sidebar
-        .panel
-          h2 Interacciones
-          if sessionUser
-            .stack-actions
+        if sessionUser
+          .panel.detail-side-card
+            span.section-eyebrow.section-eyebrow--blue Adquisición y guardado
+            h2.detail-side-card__title Interacciones
+            .detail-side-stack
               if currentUserOwnsPost
-                p.text-muted No puedes marcar interés en tu propia publicación.
+                p.text-muted(style="margin:0;") No puedes marcar interés en tu propia publicación.
               else if currentUserInterest
-                div(style="display:flex; flex-direction:column; gap:0.5rem;")
-                  a.button.button--dark(href=`/interests/${currentUserInterest.id}/chat`) Abrir chat privado con el autor 💬
-                  form(action=`/interests/${post.id}/delete` method="POST")
-                    button.button.button--soft(type="submit" style="width:100%;") Quitar me interesa
+                a.button.button--dark.button--small(href=`/interests/${currentUserInterest.id}/chat` style="width:100%;") Abrir chat privado con el autor 💬
+                form(action=`/interests/${post.id}/delete` method="POST" style="margin:0;")
+                  button.button.button--soft.button--small(type="submit" style="width:100%;") Quitar me interesa
               else
                 form.form-grid(action="/interests" method="POST")
                   input(type="hidden" name="post_id" value=post.id)
                   .form-field
-                    label(for="interest-message") Mensaje (opcional)
-                    textarea#interest-message.form-textarea(name="message" rows="2" placeholder="Dejá un mensaje al autor...")
-                  button.button.button--soft(type="submit") Me interesa
+                    label(for="interest-message") Mensaje al autor (opcional)
+                    textarea#interest-message.form-textarea(name="message" rows="2" placeholder="Consultá precio, licencia o entrega...")
+                  button.button.button--dark.button--small(type="submit" style="width:100%;") Me interesa adquirir esta foto
 
-              form(action=`/posts/${post.id}/favorite` method="POST" style="margin-top:0.5rem;")
-                button.button.button--soft(type="submit" style="width:100%;") Guardar en Favoritos ⭐
+              hr.detail-divider
+
+              form(action=`/posts/${post.id}/favorite` method="POST" style="margin:0;")
+                button.button.button--soft.button--small(type="submit" style="width:100%;") Guardar en Favoritos ⭐
 
               if userCollections && userCollections.length
-                form.form-grid(action=`/collections/${userCollections[0].id}/items` method="POST")
+                form.detail-collection-form(action=`/collections/${userCollections[0].id}/items` method="POST")
                   input(type="hidden" name="post_id" value=post.id)
-                  .form-field
-                    label(for="collection_id") Guardar en colección
+                  .form-field(style="margin:0; flex:1;")
+                    label.sr-only(for="collection_id") Colección
                     select#collection_id.form-select(name="collection_id" onchange="this.form.action='/collections/' + this.value + '/items'")
                       each collection in userCollections
                         option(value=collection.id)= collection.name
-                  button.button.button--ghost(type="submit") Agregar
+                  button.button.button--ghost.button--small(type="submit") Agregar
               else
-                p.text-muted No tienes colecciones creadas todavía.
-                a.button.button--ghost(href="/collections/create") Crear colección
+                a.button.button--ghost.button--small(href="/collections/create" style="width:100%;") + Crear colección personalizada
 
-            .panel.page-section
-              h3 Valoración
-              if currentUserOwnsPost
-                p.text-muted No puedes valorar tu propia publicación.
-              else if ratingSummary && ratingSummary.currentUserRating
-                p.text-muted
-                  span.rating-summary__stars!= buildStars(ratingSummary.currentUserRating.points)
-                  |  Ya valoraste esta publicación con #{ratingSummary.currentUserRating.points} de 5.
-              else
-                p.text-muted Todavía no valoraste esta publicación.
-                form.form-grid(action=`/posts/${post.id}/ratings` method="POST")
-                  .form-field
-                    label(for="points-select") Elegí un puntaje
-                    select#points-select.form-select(name="points" required)
-                      option(value="" disabled selected) — Seleccionar —
-                      option(value="5") 5 - Excelente
-                      option(value="4.5") 4.5
-                      option(value="4") 4 - Muy bueno
-                      option(value="3.5") 3.5
-                      option(value="3") 3 - Bueno
-                      option(value="2.5") 2.5
-                      option(value="2") 2 - Regular
-                      option(value="1.5") 1.5
-                      option(value="1") 1 - Malo
-                  button.button.button--dark(type="submit") Guardar valoración
+          .panel.detail-side-card
+            h3.detail-side-card__title Valoración
+            if currentUserOwnsPost
+              p.text-muted(style="margin:0;") No puedes valorar tu propia publicación.
+            else if ratingSummary && ratingSummary.currentUserRating
+              p.text-muted(style="margin:0;")
+                span.rating-summary__stars!= buildStars(ratingSummary.currentUserRating.points)
+                |  Tu voto: #{ratingSummary.currentUserRating.points} / 5
+            else
+              form.form-grid(action=`/posts/${post.id}/ratings` method="POST")
+                .form-field
+                  label(for="points-select") Elegí un puntaje
+                  select#points-select.form-select(name="points" required)
+                    option(value="" disabled selected) — Seleccionar —
+                    option(value="5") 5 - Excelente
+                    option(value="4.5") 4.5
+                    option(value="4") 4 - Muy bueno
+                    option(value="3.5") 3.5
+                    option(value="3") 3 - Bueno
+                    option(value="2.5") 2.5
+                    option(value="2") 2 - Regular
+                    option(value="1.5") 1.5
+                    option(value="1") 1 - Malo
+                button.button.button--dark.button--small(type="submit" style="width:100%;") Guardar valoración
 
-            .panel
-              h3 Denunciar publicación
-              if currentUserOwnsPost
-                p.text-muted No puedes denunciar tu propia publicación.
-              else if !currentUserCanReport
-                p.text-muted Ya registraste una denuncia activa sobre esta publicación.
-              else
-                form.form-grid(action=`/posts/${post.id}/reports` method="POST")
-                  .form-field
-                    label(for="reason") Motivo
-                    select#reason.form-select(name="reason" required)
-                      option(value="" disabled selected) — Seleccionar motivo —
-                      option(value="Contenido inapropiado") Contenido inapropiado
-                      option(value="Violación de copyright") Violación de copyright
-                      option(value="Spam o publicidad") Spam o publicidad
-                      option(value="Lenguaje o temática ofensiva") Lenguaje o temática ofensiva
-                      option(value="Otro") Otro
-                  .form-field
-                    label(for="description") Descripción / Justificación
-                    textarea#description.form-textarea(name="description" required placeholder="Explicá brevemente el motivo de la denuncia")
-                  button.button.button--ghost(type="submit") Enviar denuncia
-          else
-            p.text-muted Iniciá sesión para valorar, denunciar, guardar intereses o agregar esta publicación a una colección.
-            .inline-actions
-              a.button.button--dark(href="/auth/login") Iniciar sesión
-              a.button.button--ghost(href="/auth/register") Crear cuenta
+          .panel.detail-side-card
+            h3.detail-side-card__title Denunciar publicación
+            if currentUserOwnsPost
+              p.text-muted(style="margin:0;") No puedes denunciar tu propia publicación.
+            else if !currentUserCanReport
+              p.text-muted(style="margin:0;") Ya registraste una denuncia activa sobre esta publicación.
+            else
+              form.form-grid(action=`/posts/${post.id}/reports` method="POST")
+                .form-field
+                  label(for="reason") Motivo
+                  select#reason.form-select(name="reason" required)
+                    option(value="" disabled selected) — Seleccionar motivo —
+                    option(value="Contenido inapropiado") Contenido inapropiado
+                    option(value="Violación de copyright") Violación de copyright
+                    option(value="Spam o publicidad") Spam o publicidad
+                    option(value="Lenguaje o temática ofensiva") Lenguaje o temática ofensiva
+                    option(value="Otro") Otro
+                .form-field
+                  label(for="description") Descripción / Justificación
+                  textarea#description.form-textarea(name="description" rows="2" required placeholder="Explicá brevemente el motivo")
+                button.button.button--ghost.button--small(type="submit" style="width:100%;") Enviar denuncia
+        else
+          .panel.detail-side-card
+            span.section-eyebrow Acceso
+            h2.detail-side-card__title Participá en Fotaza
+            p.text-muted Iniciá sesión para valorar, denunciar, chatear con el autor o guardar en colecciones.
+            .detail-side-stack
+              a.button.button--dark.button--small(href="/auth/login" style="width:100%;") Iniciar sesión
+              a.button.button--ghost.button--small(href="/auth/register" style="width:100%;") Crear cuenta
 
-    section.page-section.grid.grid--two
+    section.page-section.detail-comments-grid
       .panel
-        h2 Comentarios
+        .detail-comments-head
+          h2(style="margin:0;") Comentarios
+          span.badge(data-comment-count data-empty-label="0" data-singular-label="1" data-plural-label="comentarios")
+            = post.comments ? post.comments.length : 0
         if post.comments && post.comments.length
-          .comment-list(data-comment-list)
+          .comment-list(data-comment-list style="margin-top: 16px;")
             each comment in post.comments
-              article.comment-item(data-comment-item style="margin-bottom: 1.25rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border-color, #e2e8f0);")
-                div(style="display: flex; justify-content: space-between; align-items: baseline;")
-                  strong= comment.user ? comment.user.username : "Usuario"
-                  span.text-muted(style="font-size: 0.8rem;")= new Date(comment.created_at).toLocaleString("es-AR")
-                p(style="margin: 0.5rem 0;")= comment.content ? String(comment.content).replace(/<[^>]*>/g, '') : ''
+              - const commentAuthorName = comment.user ? comment.user.username : "Usuario"
+              article.comment-card(data-comment-item)
+                .comment-card__header
+                  .comment-card__author
+                    if comment.user && comment.user.avatar_url
+                      img.feed-card__avatar(src=comment.user.avatar_url alt=commentAuthorName style="width:32px;height:32px;")
+                    else
+                      span.feed-card__avatar.feed-card__avatar--fallback(style="width:32px;height:32px;font-size:0.82rem;")= commentAuthorName.charAt(0).toUpperCase()
+                    strong= commentAuthorName
+                  span.text-muted(style="font-size: 0.78rem;")= new Date(comment.created_at).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })
+                p.comment-card__body= comment.content ? String(comment.content).replace(/<[^>]*>/g, '') : ''
 
                 if currentUserOwnsPost && comment.reports && comment.reports.length
-                  .alert(style="background:#fef2f2; color:#991b1b; border:1px solid #fecaca; padding:0.5rem 0.75rem; border-radius:6px; font-size:0.85rem; margin:0.5rem 0;")
-                    strong ⚠️ Denuncias registradas sobre este comentario (#{comment.reports.length}):
-                    ul(style="margin:0.25rem 0 0 1rem; padding:0;")
+                  .alert(style="margin: 8px 0; padding: 10px 12px; font-size: 0.85rem;")
+                    strong ⚠️ Denuncias sobre este comentario (#{comment.reports.length}):
+                    ul(style="margin:4px 0 0 16px; padding:0;")
                       each cr in comment.reports
                         li Motivo: #{cr.reason} #{cr.description ? `("${cr.description}")` : ""}
 
                 - const canDeleteComment = sessionUser && (sessionUser.id === comment.user_id || sessionUser.id === post.user_id || sessionUser.role === 'validator')
-                .inline-actions(style="gap: 0.5rem; margin-top: 0.5rem;")
+                .comment-card__actions
                   if canDeleteComment
-                    form.comment-item__actions(action=`/posts/${post.id}/comments/${comment.id}/delete` method="POST" data-comment-delete-form style="display:inline;")
+                    form.comment-item__actions(action=`/posts/${post.id}/comments/${comment.id}/delete` method="POST" data-comment-delete-form style="margin:0;")
                       input(type="hidden" name="redirect_to" value=`/posts/${post.id}`)
-                      button.button.button--ghost.button--small(type="submit") Eliminar comentario
+                      button.button.button--ghost.button--small(type="submit") Eliminar
 
                   if sessionUser && sessionUser.id !== comment.user_id && comment.user_id !== post.user_id
                     if comment.isReportedByCurrentUser
-                      span.text-muted(style="font-size:0.85rem;") Ya denunciaste este comentario
+                      span.text-muted(style="font-size:0.82rem;") Ya denunciaste este comentario
                     else
                       details(style="display:inline-block; font-size:0.85rem;")
                         summary.button.button--soft.button--small(style="cursor:pointer;") Denunciar comentario
-                        form.form-grid(action=`/posts/${post.id}/comments/${comment.id}/reports` method="POST" style="margin-top:0.5rem; background:#fff; padding:0.75rem; border:1px solid #e2e8f0; border-radius:6px;")
+                        form.form-grid(action=`/posts/${post.id}/comments/${comment.id}/reports` method="POST" style="margin-top:8px; background:#fff; padding:12px; border:1px solid var(--border); border-radius:12px;")
                           .form-field
                             label Motivo de denuncia
-                            select.form-input(name="reason" required)
+                            select.form-select(name="reason" required)
                               option(value="Contenido inapropiado") Contenido inapropiado
                               option(value="Spam") Spam o publicidad
                               option(value="Lenguaje ofensivo") Lenguaje ofensivo
@@ -278,23 +308,23 @@ block content
                             input.form-input(type="text" name="description" placeholder="Explicación breve")
                           button.button.button--ghost.button--small(type="submit") Confirmar denuncia
         else
-          .empty-state(data-comment-empty-state)
-            p No hay comentarios registrados por el momento.
+          .empty-state(data-comment-empty-state style="padding: 20px 0;")
+            p.text-muted No hay comentarios registrados por el momento.
 
       .panel
-        h2 Participar
+        h2(style="margin: 0 0 12px;") Participar
         if sessionUser && post.comments_enabled
           form.form-grid(action=`/posts/${post.id}/comments` method="POST")
             input(type="hidden" name="redirect_to" value=`/posts/${post.id}`)
             .form-field
-              label(for="content") Comentario
-              textarea#content.form-textarea(name="content" required)
-            button.button.button--dark(type="submit") Publicar comentario
+              label(for="content") Escribí tu comentario
+              textarea#content.form-textarea(name="content" rows="3" placeholder="Compartí tu opinión sobre esta obra..." required)
+            button.button.button--dark(type="submit" style="width:100%;") Publicar comentario
         else if sessionUser
           p.text-muted Los comentarios están deshabilitados para esta publicación.
         else
           p.text-muted Necesitás iniciar sesión para comentar.
-          a.button.button--dark(href="/auth/login") Iniciar sesión
+          a.button.button--dark(href="/auth/login" style="width:100%;") Iniciar sesión
   else
     .empty-state
       h1 Publicación no encontrada
