@@ -69,6 +69,7 @@ const register = async (req, res, next) => {
             });
         }
 
+        // Crea el usuario (el hook beforeSave encripta la clave) y abre sesión
         const user = await User.create({
             username,
             email,
@@ -129,6 +130,7 @@ const login = async (req, res, next) => {
             });
         }
 
+        // Impide acceso a cuentas suspendidas por moderación
         if (user.status !== "active") {
             return res.status(403).render("auth/login", {
                 title: "Iniciar sesión",
@@ -141,6 +143,7 @@ const login = async (req, res, next) => {
             });
         }
 
+        // Valida contraseña contra hash bcrypt y extiende cookie si eligió "Recordarme"
         const isValidPassword = await user.validatePassword(password);
 
         if (!isValidPassword) {
@@ -164,6 +167,7 @@ const login = async (req, res, next) => {
     }
 };
 
+// Cierra la sesión en PostgreSQL y borra la cookie connect.sid
 const logout = (req, res, next) => {
     req.session.destroy((error) => {
         if (error) {

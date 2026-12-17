@@ -84,6 +84,7 @@ block content
 
         .detail-card__hero
           .detail-card__hero-media
+            //- Muestra imagen + marca de agua si está habilitada, o bloqueo de copyright para anónimos
             if post.canShowPrimaryMedia && primaryMedia && primaryMedia.type === "image"
               .detail-card__media-frame
                 img(src=primaryMedia.url alt=displayTitle)
@@ -150,6 +151,7 @@ block content
               a.button.button--ghost.button--small(href="/posts") ← Volver al feed
               a.button.button--soft.button--small(href=`/search?q=${encodeURIComponent(post.title)}`) Buscar similares
               a.button.button--soft.button--small(href=`/users/${post.user_id}`) Perfil del autor
+              //- Oculta edición/eliminación cuando la obra tiene denuncias activas
               - const canManagePost = currentUserOwnsPost || (sessionUser && sessionUser.role === 'validator')
               if canManagePost
                 if currentUserOwnsPost && isEditBlocked
@@ -275,6 +277,7 @@ block content
                   span.text-muted(style="font-size: 0.78rem;")= new Date(comment.created_at).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })
                 p.comment-card__body= comment.content ? String(comment.content).replace(/<[^>]*>/g, '') : ''
 
+                //- Alerta visible solo para el autor cuando un comentario fue denunciado
                 if currentUserOwnsPost && comment.reports && comment.reports.length
                   .alert(style="margin: 8px 0; padding: 10px 12px; font-size: 0.85rem;")
                     strong ⚠️ Denuncias sobre este comentario (#{comment.reports.length}):

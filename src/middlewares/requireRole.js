@@ -1,3 +1,4 @@
+// Restringe acceso por rol (ej. "validator") devolviendo 403 si no coincide
 const requireRole = (...allowedRoles) => {
     return (req, res, next) => {
         const currentUser = req.currentUser;

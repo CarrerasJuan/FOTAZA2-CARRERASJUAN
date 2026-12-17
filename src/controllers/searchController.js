@@ -22,6 +22,7 @@ const index = async (req, res, next) => {
             order: [["name", "ASC"]]
         });
 
+        // Construye consulta dinámica combinando texto, autor, licencia, tag y ordenamiento
         if (hasSearchAction) {
             const userSearchConditions = [];
             if (authorFilter) {

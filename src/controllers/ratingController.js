@@ -26,6 +26,7 @@ const ratePost = async (req, res, next) => {
             });
         }
 
+        // Valida rango 1-5 (pasos 0.5), bloquea auto-voto y evita votos duplicados
         if (isNaN(parsedPoints) || parsedPoints < 1 || parsedPoints > 5 || ![1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].includes(parsedPoints)) {
             return res.redirect(`/posts/${post.id}?error=${encodeURIComponent("La valoración debe ser 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5 o 5.")}`);
         }

@@ -1,3 +1,4 @@
+// Licencias públicas vs. restringidas (copyright) para visitantes sin sesión
 const PUBLIC_MEDIA_LICENSES = new Set(["standard", "public-domain", "cc-by"]);
 const RESTRICTED_MEDIA_LICENSES = new Set(["copyright", "cc-by-nc"]);
 
@@ -25,6 +26,7 @@ const isRestrictedMediaForAnonymous = (media) => {
     return true;
 };
 
+// Evalúa visibilidad de la media y oculta URLs protegidas a usuarios anónimos
 const applyMediaVisibilityToPost = (post, isAuthenticated) => {
     if (!post) {
         return post;

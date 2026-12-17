@@ -1,3 +1,4 @@
+// Exige sesión iniciada para acceder a rutas protegidas
 const requireSession = (req, res, next) => {
     if (req.currentUser) {
         return next();

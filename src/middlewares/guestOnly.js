@@ -1,3 +1,4 @@
+// Impide que usuarios ya autenticados entren a login o registro
 const guestOnly = (req, res, next) => {
     if (!req.currentUser) {
         return next();

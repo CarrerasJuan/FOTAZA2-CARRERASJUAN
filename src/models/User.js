@@ -2,6 +2,7 @@ const bcrypt = require("bcrypt");
 const { DataTypes, Model } = require("sequelize");
 
 class User extends Model {
+    // Compara contraseña ingresada contra el hash bcrypt almacenado
     validatePassword(password) {
         return bcrypt.compare(password, this.password);
     }
@@ -71,6 +72,7 @@ const initializeUser = (sequelize) => {
             createdAt: "created_at",
             updatedAt: "updated_at",
             hooks: {
+                // Hashea la contraseña con bcrypt solo cuando se crea o modifica
                 beforeSave: async (user) => {
                     if (!user.password || !user.changed("password")) {
                         return;

@@ -6,6 +6,7 @@ const REMOVED_POST_STATUS = "removed";
 const ACTIVE_POST_STATUS = "active";
 const INACTIVE_USER_STATUS = "inactive";
 const ACTIVE_USER_STATUS = "active";
+// Reglas de moderación: mínimo 3 denunciantes distintos por obra y 3 bajas para suspender cuenta
 const USER_BAN_REMOVED_POSTS_THRESHOLD = 3;
 const POST_FLAG_REPORTERS_THRESHOLD = 3;
 
@@ -297,6 +298,7 @@ const index = async (req, res, next) => {
     }
 };
 
+// Desestima denuncias activas sobre la publicación (restablece edición del autor)
 const dismissReports = async (req, res, next) => {
     const postId = Number.parseInt(req.params.postId, 10);
     const validatorNote = req.body.validator_note ? req.body.validator_note.trim() : "";
@@ -359,6 +361,7 @@ const dismissReports = async (req, res, next) => {
     }
 };
 
+// Da de baja la publicación y suspende al autor si acumula 3 bajas
 const deactivatePost = async (req, res, next) => {
     const postId = Number.parseInt(req.params.postId, 10);
     const moderationReason = req.body.moderation_reason ? req.body.moderation_reason.trim() : "";
@@ -648,6 +651,7 @@ const resolveAppeal = async (req, res, next) => {
     }
 };
 
+// Switch directo del panel para alternar publicación entre activa y dada de baja
 const togglePostStatus = async (req, res, next) => {
     const postId = Number.parseInt(req.params.postId, 10);
 

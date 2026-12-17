@@ -17,10 +17,12 @@ const { sequelize, Post, User, Media, Tag, Rating, Notification } = require("./m
 const { applyMediaVisibilityToPosts } = require("./utils/mediaVisibility");
 
 const app = express();
+// Nombre de la cookie de sesión y confianza en proxy inverso (Vercel)
 const SESSION_COOKIE_NAME = "connect.sid";
 
 app.set("trust proxy", 1);
 
+// Renderizado 100% server-side con PUG
 app.set("view engine", "pug");
 app.set("views", path.join(__dirname, "views"));
 
@@ -53,6 +55,7 @@ const getSessionPool = () => {
 
 const sessionPool = getSessionPool();
 
+// Sesiones persistentes en PostgreSQL con cookie httpOnly y renovación por actividad (rolling)
 app.use(
     session({
         store: new PgSession({
@@ -72,6 +75,7 @@ app.use(
         }
     })
 );
+// Middleware global: hidrata req.currentUser / res.locals e invalida sesiones de cuentas inactivas
 app.use(async (req, res, next) => {
     req.currentUser = null;
 
@@ -122,6 +126,7 @@ app.use(async (req, res, next) => {
 });
 app.use(express.static(path.join(__dirname, "..", "public")));
 
+// Portada principal con criterio de balance 50/50 (destacadas + recientes)
 app.get("/", async (req, res, next) => {
     try {
         const allPosts = await Post.findAll({
