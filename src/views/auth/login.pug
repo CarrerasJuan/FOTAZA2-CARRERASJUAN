@@ -10,14 +10,22 @@ block content
       if error
         .alert= error
 
-      form.form-grid(action="/auth/login" method="POST")
+      form.form-grid(action="/auth/login" method="POST" data-login-form)
+        .saved-accounts(hidden data-saved-accounts)
+          span.saved-accounts__label Cuentas recordadas
+          .saved-accounts__list(data-saved-accounts-list)
+
         .form-field
           label(for="email") Correo electrónico
-          input#email.form-input(type="email" name="email" required value=values.email)
+          input#email.form-input(type="email" name="email" autocomplete="email" required value=values.email)
 
         .form-field
           label(for="password") Contraseña
-          input#password.form-input(type="password" name="password" required)
+          input#password.form-input(type="password" name="password" autocomplete="current-password" required)
+
+        label.form-checkbox(for="remember")
+          input#remember(type="checkbox" name="remember" checked=Boolean(values && values.remember))
+          span Recordarme en este navegador (7 días)
 
         button.button.button--dark(type="submit") Ingresar
 

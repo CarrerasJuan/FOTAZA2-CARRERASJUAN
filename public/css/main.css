@@ -1044,6 +1044,56 @@ select {
   color: var(--muted);
 }
 
+.saved-accounts {
+  display: grid;
+  gap: 8px;
+}
+
+.saved-accounts__label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.saved-accounts__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.saved-account-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #f6f1ea;
+  overflow: hidden;
+}
+
+.saved-account-chip__select,
+.saved-account-chip__remove {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.82rem;
+  padding: 6px 10px;
+}
+
+.saved-account-chip__select:hover {
+  background: rgba(181, 146, 102, 0.14);
+}
+
+.saved-account-chip__remove {
+  padding: 6px 9px 6px 4px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.saved-account-chip__remove:hover {
+  color: var(--text);
+}
+
 .button {
   display: inline-flex;
   align-items: center;

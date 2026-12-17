@@ -2,6 +2,8 @@ const { User } = require("../models");
 
 const SESSION_COOKIE_NAME = "connect.sid";
 const INVALID_CREDENTIALS_MESSAGE = "Sus credenciales son incorrectas.";
+const DEFAULT_SESSION_MAX_AGE_MS = 10 * 60 * 1000;
+const REMEMBER_SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const index = (req, res) => {
     return res.redirect("/auth/login");
@@ -13,7 +15,8 @@ const showLogin = (req, res) => {
         error: null,
         registrationEnabled: process.env.REGISTRATION_ENABLED !== "false",
         values: {
-            email: ""
+            email: "",
+            remember: false
         }
     });
 };
@@ -95,6 +98,7 @@ const register = async (req, res, next) => {
 const login = async (req, res, next) => {
     const email = req.body.email ? req.body.email.trim() : "";
     const password = req.body.password ? req.body.password.trim() : "";
+    const remember = req.body.remember === "on";
 
     try {
         if (!email || !password) {
@@ -103,7 +107,8 @@ const login = async (req, res, next) => {
                 error: "Debes completar correo y contraseña.",
                 registrationEnabled: process.env.REGISTRATION_ENABLED !== "false",
                 values: {
-                    email
+                    email,
+                    remember
                 }
             });
         }
@@ -118,7 +123,8 @@ const login = async (req, res, next) => {
                 error: INVALID_CREDENTIALS_MESSAGE,
                 registrationEnabled: process.env.REGISTRATION_ENABLED !== "false",
                 values: {
-                    email
+                    email,
+                    remember
                 }
             });
         }
@@ -129,7 +135,8 @@ const login = async (req, res, next) => {
                 error: "Tu cuenta está inactiva y no puede iniciar sesión.",
                 registrationEnabled: process.env.REGISTRATION_ENABLED !== "false",
                 values: {
-                    email
+                    email,
+                    remember
                 }
             });
         }
@@ -142,12 +149,14 @@ const login = async (req, res, next) => {
                 error: INVALID_CREDENTIALS_MESSAGE,
                 registrationEnabled: process.env.REGISTRATION_ENABLED !== "false",
                 values: {
-                    email
+                    email,
+                    remember
                 }
             });
         }
 
         req.session.userId = user.id;
+        req.session.cookie.maxAge = remember ? REMEMBER_SESSION_MAX_AGE_MS : DEFAULT_SESSION_MAX_AGE_MS;
 
         return res.redirect("/posts");
     } catch (error) {
