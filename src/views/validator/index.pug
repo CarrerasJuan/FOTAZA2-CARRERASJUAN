@@ -53,8 +53,8 @@ block content
                   .val-card__badges
                     span.val-pill.val-pill--danger #{post.distinctReporters} denunciantes distintos
                     span.val-pill.val-pill--neutral #{post.totalReports} #{post.totalReports === 1 ? 'denuncia' : 'denuncias'}
-                    span.val-pill(class=post.authorRemovedCount >= 2 ? "val-pill--warn" : "val-pill--neutral")
-                      | Bajas del autor: #{post.authorRemovedCount} / 3
+                    span.val-pill(class=post.authorRemovedCount >= 1 ? "val-pill--warn" : "val-pill--neutral")
+                      | Bajas del autor: #{post.authorRemovedCount} / 2
                   h3.val-card__title= `#${post.id} — ${post.title}`
                   p.text-muted(style="margin: 0;")
                     | Autor: 
@@ -201,7 +201,7 @@ block content
           div
             span.section-eyebrow Cuentas suspendidas
             h2 Usuarios inactivos (#{inactiveUsers.length})
-          p.section-description Reactivá manualmente cuentas suspendidas por acumular 3 bajas.
+          p.section-description Reactivá manualmente cuentas suspendidas por acumular 2 bajas.
         .val-history
           each u in inactiveUsers
             .val-history__row

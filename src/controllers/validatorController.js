@@ -6,6 +6,7 @@ const REMOVED_POST_STATUS = "removed";
 const ACTIVE_POST_STATUS = "active";
 const INACTIVE_USER_STATUS = "inactive";
 const ACTIVE_USER_STATUS = "active";
+const USER_BAN_REMOVED_POSTS_THRESHOLD = 2;
 
 const notifyUserWithReport = async ({ userId, actorId, type, reportId, createdAt = new Date() }) => {
     const notification = await Notification.create({
@@ -455,13 +456,13 @@ const deactivatePost = async (req, res, next) => {
 
         let feedbackMessage = "La publicación fue dada de baja y el autor fue notificado con el motivo.";
 
-        if (removedPostsCount >= 3 && post.user && post.user.status !== INACTIVE_USER_STATUS) {
+        if (removedPostsCount >= USER_BAN_REMOVED_POSTS_THRESHOLD && post.user && post.user.status !== INACTIVE_USER_STATUS) {
             await post.user.update({
                 status: INACTIVE_USER_STATUS,
                 updated_at: now
             });
 
-            feedbackMessage = "La publicación fue dada de baja, se notificó al autor y su cuenta quedó inactiva por acumular 3 bajas.";
+            feedbackMessage = `La publicación fue dada de baja, se notificó al autor y su cuenta quedó inactiva por acumular ${USER_BAN_REMOVED_POSTS_THRESHOLD} bajas.`;
         }
 
         return res.redirect(`/validator?message=${encodeURIComponent(feedbackMessage)}`);
@@ -553,7 +554,7 @@ const reactivateUserIfBelowThreshold = async (user, now) => {
         }
     });
 
-    if (remainingRemoved < 3) {
+    if (remainingRemoved < USER_BAN_REMOVED_POSTS_THRESHOLD) {
         await user.update({
             status: ACTIVE_USER_STATUS,
             updated_at: now
@@ -778,12 +779,12 @@ const togglePostStatus = async (req, res, next) => {
         });
 
         let message = `Publicación #${post.id} dada de baja.`;
-        if (removedPostsCount >= 3 && post.user && post.user.status !== INACTIVE_USER_STATUS) {
+        if (removedPostsCount >= USER_BAN_REMOVED_POSTS_THRESHOLD && post.user && post.user.status !== INACTIVE_USER_STATUS) {
             await post.user.update({
                 status: INACTIVE_USER_STATUS,
                 updated_at: now
             });
-            message = `Publicación #${post.id} dada de baja y cuenta de ${post.user.username} inactivada por acumular 3 bajas.`;
+            message = `Publicación #${post.id} dada de baja y cuenta de ${post.user.username} inactivada por acumular ${USER_BAN_REMOVED_POSTS_THRESHOLD} bajas.`;
         }
 
         return res.redirect(`/validator?message=${encodeURIComponent(message)}`);
