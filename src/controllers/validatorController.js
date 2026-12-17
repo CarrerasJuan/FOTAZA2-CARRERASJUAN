@@ -155,7 +155,9 @@ const getDashboardData = async () => {
         removedPostsCount,
         inactiveUsersCount,
         pendingAppeals,
-        recentModerations
+        recentModerations,
+        removedPosts,
+        inactiveUsers
     ] = await Promise.all([
         Report.count({
             where: {
@@ -225,6 +227,31 @@ const getDashboardData = async () => {
             ],
             order: [["updated_at", "DESC"]],
             limit: 6
+        }),
+        Post.unscoped().findAll({
+            where: {
+                status: REMOVED_POST_STATUS
+            },
+            include: [
+                {
+                    model: User,
+                    as: "user",
+                    attributes: ["id", "username", "status"]
+                },
+                {
+                    model: Media,
+                    as: "media",
+                    attributes: ["id", "url"]
+                }
+            ],
+            order: [["updated_at", "DESC"]]
+        }),
+        User.findAll({
+            where: {
+                status: INACTIVE_USER_STATUS
+            },
+            attributes: ["id", "username", "email", "status", "updated_at"],
+            order: [["updated_at", "DESC"]]
         })
     ]);
 
@@ -232,6 +259,8 @@ const getDashboardData = async () => {
         flaggedPosts,
         pendingAppeals,
         recentModerations,
+        removedPosts,
+        inactiveUsers,
         stats: {
             flaggedCount: flaggedPosts.length,
             activeReportsCount,
@@ -251,6 +280,8 @@ const index = async (req, res, next) => {
             flaggedPosts: dashboard.flaggedPosts,
             pendingAppeals: dashboard.pendingAppeals,
             recentModerations: dashboard.recentModerations,
+            removedPosts: dashboard.removedPosts,
+            inactiveUsers: dashboard.inactiveUsers,
             stats: dashboard.stats,
             feedbackMessage: req.query.message || null,
             feedbackError: req.query.error || null
@@ -510,6 +541,29 @@ const submitAppeal = async (req, res, next) => {
     }
 };
 
+const reactivateUserIfBelowThreshold = async (user, now) => {
+    if (!user || user.status !== INACTIVE_USER_STATUS) {
+        return false;
+    }
+
+    const remainingRemoved = await Post.unscoped().count({
+        where: {
+            user_id: user.id,
+            status: REMOVED_POST_STATUS
+        }
+    });
+
+    if (remainingRemoved < 3) {
+        await user.update({
+            status: ACTIVE_USER_STATUS,
+            updated_at: now
+        });
+        return true;
+    }
+
+    return false;
+};
+
 const resolveAppeal = async (req, res, next) => {
     const reportId = Number.parseInt(req.params.reportId, 10);
     const decision = req.body.decision ? req.body.decision.trim() : "";
@@ -555,21 +609,7 @@ const resolveAppeal = async (req, res, next) => {
                 updated_at: now
             });
 
-            if (post.user && post.user.status === INACTIVE_USER_STATUS) {
-                const remainingRemoved = await Post.unscoped().count({
-                    where: {
-                        user_id: post.user_id,
-                        status: REMOVED_POST_STATUS
-                    }
-                });
-
-                if (remainingRemoved < 3) {
-                    await post.user.update({
-                        status: ACTIVE_USER_STATUS,
-                        updated_at: now
-                    });
-                }
-            }
+            await reactivateUserIfBelowThreshold(post.user, now);
 
             await notifyUserWithReport({
                 userId: post.user_id,
@@ -602,10 +642,195 @@ const resolveAppeal = async (req, res, next) => {
     }
 };
 
+const togglePostStatus = async (req, res, next) => {
+    const postId = Number.parseInt(req.params.postId, 10);
+
+    try {
+        if (!Number.isInteger(postId) || postId <= 0) {
+            return res.redirect(`/validator?error=${encodeURIComponent("La publicación indicada no es válida.")}`);
+        }
+
+        const post = await Post.unscoped().findByPk(postId, {
+            include: [
+                {
+                    model: User,
+                    as: "user",
+                    attributes: ["id", "username", "status"]
+                }
+            ]
+        });
+
+        if (!post) {
+            return res.redirect(`/validator?error=${encodeURIComponent("La publicación indicada no existe.")}`);
+        }
+
+        const now = new Date();
+
+        if (post.status === REMOVED_POST_STATUS) {
+            await post.update({
+                status: ACTIVE_POST_STATUS,
+                updated_at: now
+            });
+
+            await Report.update(
+                {
+                    status: "appeal_approved",
+                    updated_at: now
+                },
+                {
+                    where: {
+                        post_id: post.id,
+                        status: "appeal_pending"
+                    }
+                }
+            );
+
+            await Report.update(
+                {
+                    status: "resolved",
+                    updated_at: now
+                },
+                {
+                    where: {
+                        post_id: post.id,
+                        comment_id: null,
+                        status: {
+                            [Op.in]: ACTIVE_REPORT_STATUSES
+                        }
+                    }
+                }
+            );
+
+            const restoreReport = await Report.create({
+                reporter_id: req.currentUser.id,
+                reported_user_id: post.user_id,
+                post_id: post.id,
+                comment_id: null,
+                reason: "Publicación dada de alta por el validador",
+                description: "La publicación fue rehabilitada directamente desde el panel de validación.",
+                status: "appeal_approved",
+                created_at: now,
+                updated_at: now
+            });
+
+            await notifyUserWithReport({
+                userId: post.user_id,
+                actorId: req.currentUser.id,
+                type: "appeal_approved",
+                reportId: restoreReport.id,
+                createdAt: now
+            });
+
+            const userReactivated = await reactivateUserIfBelowThreshold(post.user, now);
+            const message = userReactivated
+                ? `Publicación #${post.id} dada de alta y cuenta de ${post.user.username} reactivada.`
+                : `Publicación #${post.id} dada de alta y visible nuevamente.`;
+
+            return res.redirect(`/validator?message=${encodeURIComponent(message)}`);
+        }
+
+        await post.update({
+            status: REMOVED_POST_STATUS,
+            updated_at: now
+        });
+
+        await Report.update(
+            {
+                status: "resolved",
+                updated_at: now
+            },
+            {
+                where: {
+                    post_id: post.id,
+                    comment_id: null,
+                    status: {
+                        [Op.in]: ACTIVE_REPORT_STATUSES
+                    }
+                }
+            }
+        );
+
+        const removeReport = await Report.create({
+            reporter_id: req.currentUser.id,
+            reported_user_id: post.user_id,
+            post_id: post.id,
+            comment_id: null,
+            reason: "Baja aplicada por el validador",
+            description: "La publicación fue dada de baja desde el panel de validación.",
+            status: "moderation_removed",
+            created_at: now,
+            updated_at: now
+        });
+
+        await notifyUserWithReport({
+            userId: post.user_id,
+            actorId: req.currentUser.id,
+            type: "moderation_removed",
+            reportId: removeReport.id,
+            createdAt: now
+        });
+
+        const removedPostsCount = await Post.unscoped().count({
+            where: {
+                user_id: post.user_id,
+                status: REMOVED_POST_STATUS
+            }
+        });
+
+        let message = `Publicación #${post.id} dada de baja.`;
+        if (removedPostsCount >= 3 && post.user && post.user.status !== INACTIVE_USER_STATUS) {
+            await post.user.update({
+                status: INACTIVE_USER_STATUS,
+                updated_at: now
+            });
+            message = `Publicación #${post.id} dada de baja y cuenta de ${post.user.username} inactivada por acumular 3 bajas.`;
+        }
+
+        return res.redirect(`/validator?message=${encodeURIComponent(message)}`);
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const toggleUserStatus = async (req, res, next) => {
+    const userId = Number.parseInt(req.params.userId, 10);
+
+    try {
+        if (!Number.isInteger(userId) || userId <= 0) {
+            return res.redirect(`/validator?error=${encodeURIComponent("El usuario indicado no es válido.")}`);
+        }
+
+        const user = await User.findByPk(userId);
+        if (!user) {
+            return res.redirect(`/validator?error=${encodeURIComponent("El usuario indicado no existe.")}`);
+        }
+
+        if (user.id === req.currentUser.id) {
+            return res.redirect(`/validator?error=${encodeURIComponent("No puedes cambiar el estado de tu propia cuenta.")}`);
+        }
+
+        const nextStatus = user.status === INACTIVE_USER_STATUS ? ACTIVE_USER_STATUS : INACTIVE_USER_STATUS;
+        await user.update({
+            status: nextStatus,
+            updated_at: new Date()
+        });
+
+        const msg = nextStatus === ACTIVE_USER_STATUS
+            ? `Cuenta de ${user.username} reactivada correctamente.`
+            : `Cuenta de ${user.username} inactivada.`;
+
+        return res.redirect(`/validator?message=${encodeURIComponent(msg)}`);
+    } catch (error) {
+        return next(error);
+    }
+};
+
 module.exports = {
     index,
     dismissReports,
     deactivatePost,
     submitAppeal,
-    resolveAppeal
+    resolveAppeal,
+    togglePostStatus,
+    toggleUserStatus
 };

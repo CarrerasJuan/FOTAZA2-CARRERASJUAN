@@ -163,6 +163,57 @@ block content
         .empty-state
           p.text-muted No hay apelaciones pendientes por el momento.
 
+  section.page-section
+    .panel
+      .section-head
+        div
+          span.section-eyebrow Control directo
+          h2 Publicaciones dadas de baja (#{removedPosts ? removedPosts.length : 0})
+        p.section-description Usá el switch para dar de alta nuevamente cualquier publicación retirada.
+
+      if removedPosts && removedPosts.length
+        .val-history
+          each rPost in removedPosts
+            .val-history__row
+              div(style="display:flex; align-items:center; gap:12px;")
+                if rPost.media && rPost.media.length
+                  img(src=rPost.media[0].url alt=rPost.title style="width:48px; height:48px; object-fit:cover; border-radius:10px; border:1px solid var(--border);")
+                div
+                  strong= `#${rPost.id} ${rPost.title}`
+                  p.text-muted(style="margin:2px 0 0; font-size:0.84rem;")
+                    | Autor: #{rPost.user ? rPost.user.username : "Usuario"}
+                    if rPost.user && rPost.user.status === "inactive"
+                      |  · 
+                      span.val-pill.val-pill--danger Cuenta inactiva
+              form(action=`/validator/posts/${rPost.id}/toggle-status` method="POST" style="margin:0;")
+                button.val-switch(type="submit" class=(rPost.status === "active" ? "is-active" : "is-removed") title="Cambiar estado entre Dada de baja y Activa")
+                  span.val-switch__track
+                    span.val-switch__thumb
+                  span.val-switch__label= rPost.status === "active" ? "Activa" : "Dada de baja · Dar de alta"
+      else
+        .empty-state
+          p.text-muted No hay publicaciones dadas de baja actualmente.
+
+  if inactiveUsers && inactiveUsers.length
+    section.page-section
+      .panel
+        .section-head
+          div
+            span.section-eyebrow Cuentas suspendidas
+            h2 Usuarios inactivos (#{inactiveUsers.length})
+          p.section-description Reactivá manualmente cuentas suspendidas por acumular 3 bajas.
+        .val-history
+          each u in inactiveUsers
+            .val-history__row
+              div
+                strong= u.username
+                span.text-muted(style="margin-left:8px;")= `· ${u.email}`
+              form(action=`/validator/users/${u.id}/toggle-status` method="POST" style="margin:0;")
+                button.val-switch.is-removed(type="submit" title="Reactivar cuenta")
+                  span.val-switch__track
+                    span.val-switch__thumb
+                  span.val-switch__label Cuenta inactiva · Reactivar
+
   if recentModerations && recentModerations.length
     section.page-section
       .panel
@@ -174,7 +225,7 @@ block content
               div
                 strong= item.post ? `#${item.post.id} ${item.post.title}` : "Publicación"
                 span.text-muted(style="margin-left: 8px;")= `· ${item.reason}`
-              div(style="display:flex; align-items:center; gap:8px;")
+              div(style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;")
                 span.val-pill(class=item.status === "appeal_approved" ? "val-pill--ok" : "val-pill--neutral")
                   if item.status === "moderation_removed"
                     | Baja aplicada
@@ -184,4 +235,10 @@ block content
                     | Apelación rechazada
                   else
                     | #{item.status}
+                if item.post
+                  form(action=`/validator/posts/${item.post.id}/toggle-status` method="POST" style="margin:0;")
+                    button.val-switch(type="submit" class=(item.post.status === "active" ? "is-active" : "is-removed") title="Alternar estado de la publicación")
+                      span.val-switch__track
+                        span.val-switch__thumb
+                      span.val-switch__label= item.post.status === "active" ? "Activa" : "Dar de alta"
                 span.text-muted(style="font-size:0.8rem;")= new Date(item.updated_at).toLocaleDateString("es-AR")
