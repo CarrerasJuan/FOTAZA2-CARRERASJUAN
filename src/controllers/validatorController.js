@@ -6,7 +6,8 @@ const REMOVED_POST_STATUS = "removed";
 const ACTIVE_POST_STATUS = "active";
 const INACTIVE_USER_STATUS = "inactive";
 const ACTIVE_USER_STATUS = "active";
-const USER_BAN_REMOVED_POSTS_THRESHOLD = 2;
+const USER_BAN_REMOVED_POSTS_THRESHOLD = 3;
+const POST_FLAG_REPORTERS_THRESHOLD = 3;
 
 const notifyUserWithReport = async ({ userId, actorId, type, reportId, createdAt = new Date() }) => {
     const notification = await Notification.create({
@@ -39,7 +40,7 @@ const getDashboardData = async () => {
             }
         },
         group: ["post_id"],
-        having: literal('COUNT(DISTINCT "Report"."reporter_id") > 3'),
+        having: literal(`COUNT(DISTINCT "Report"."reporter_id") >= ${POST_FLAG_REPORTERS_THRESHOLD}`),
         order: [[literal('"distinctReporters"'), "DESC"], ["post_id", "ASC"]],
         raw: true
     });
@@ -400,8 +401,8 @@ const deactivatePost = async (req, res, next) => {
 
         const distinctReporters = new Set((post.reports || []).map((report) => report.reporter_id)).size;
 
-        if (distinctReporters <= 3) {
-            return res.redirect(`/validator?error=${encodeURIComponent("La publicación todavía no supera el umbral de más de 3 denunciantes distintos.")}`);
+        if (distinctReporters < POST_FLAG_REPORTERS_THRESHOLD) {
+            return res.redirect(`/validator?error=${encodeURIComponent(`La publicación todavía no alcanza el umbral de al menos ${POST_FLAG_REPORTERS_THRESHOLD} denunciantes distintos.`)}`);
         }
 
         const now = new Date();

@@ -5,7 +5,7 @@ block content
     .panel.panel--spotlight
       span.section-eyebrow.section-eyebrow--blue Centro de moderación
       h1 Dashboard del validador
-      p.section-description Supervisá publicaciones que superaron el umbral de denuncias (> 3 denunciantes distintos), revisá apelaciones y registrá resoluciones justificadas.
+      p.section-description Supervisá publicaciones que alcanzaron el umbral de denuncias (≥ 3 denunciantes distintos), revisá apelaciones y registrá resoluciones justificadas.
 
       if feedbackMessage
         .alert.alert--success= feedbackMessage
@@ -17,7 +17,7 @@ block content
           .val-kpi
             span.val-kpi__label En revisión crítica
             strong.val-kpi__value= stats.flaggedCount
-            span.val-kpi__hint > 3 denunciantes distintos
+            span.val-kpi__hint ≥ 3 denunciantes distintos
           .val-kpi
             span.val-kpi__label Denuncias activas
             strong.val-kpi__value= stats.activeReportsCount
@@ -53,8 +53,8 @@ block content
                   .val-card__badges
                     span.val-pill.val-pill--danger #{post.distinctReporters} denunciantes distintos
                     span.val-pill.val-pill--neutral #{post.totalReports} #{post.totalReports === 1 ? 'denuncia' : 'denuncias'}
-                    span.val-pill(class=post.authorRemovedCount >= 1 ? "val-pill--warn" : "val-pill--neutral")
-                      | Bajas del autor: #{post.authorRemovedCount} / 2
+                    span.val-pill(class=post.authorRemovedCount >= 2 ? "val-pill--warn" : "val-pill--neutral")
+                      | Bajas del autor: #{post.authorRemovedCount} / 3
                   h3.val-card__title= `#${post.id} — ${post.title}`
                   p.text-muted(style="margin: 0;")
                     | Autor: 
@@ -111,7 +111,7 @@ block content
       else
         .empty-state
           h3 Cola de denuncias despejada
-          p.text-muted No hay publicaciones con más de 3 denunciantes distintos pendientes de revisión.
+          p.text-muted No hay publicaciones con 3 o más denunciantes distintos pendientes de revisión.
 
   section.page-section
     .panel
@@ -201,7 +201,7 @@ block content
           div
             span.section-eyebrow Cuentas suspendidas
             h2 Usuarios inactivos (#{inactiveUsers.length})
-          p.section-description Reactivá manualmente cuentas suspendidas por acumular 2 bajas.
+          p.section-description Reactivá manualmente cuentas suspendidas por acumular 3 bajas.
         .val-history
           each u in inactiveUsers
             .val-history__row
