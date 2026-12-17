@@ -194,25 +194,30 @@ block content
         .empty-state
           p.text-muted No hay publicaciones dadas de baja actualmente.
 
-  if inactiveUsers && inactiveUsers.length
-    section.page-section
-      .panel
-        .section-head
-          div
-            span.section-eyebrow Cuentas suspendidas
-            h2 Usuarios inactivos (#{inactiveUsers.length})
-          p.section-description Reactivá manualmente cuentas suspendidas por acumular 3 bajas.
+  section.page-section
+    .panel
+      .section-head
+        div
+          span.section-eyebrow Control de cuentas
+          h2 Gestión de usuarios (#{manageableUsers ? manageableUsers.length : 0})
+        p.section-description Activá o inactivá cuentas manualmente (también se suspenden automáticamente al acumular 3 bajas).
+      if manageableUsers && manageableUsers.length
         .val-history
-          each u in inactiveUsers
+          each u in manageableUsers
             .val-history__row
               div
                 strong= u.username
                 span.text-muted(style="margin-left:8px;")= `· ${u.email}`
+                if u.status === "inactive"
+                  span.val-pill.val-pill--danger(style="margin-left:8px;") Inactiva
               form(action=`/validator/users/${u.id}/toggle-status` method="POST" style="margin:0;")
-                button.val-switch.is-removed(type="submit" title="Reactivar cuenta")
+                button.val-switch(type="submit" class=(u.status === "active" ? "is-active" : "is-removed") title="Cambiar estado de la cuenta")
                   span.val-switch__track
                     span.val-switch__thumb
-                  span.val-switch__label Cuenta inactiva · Reactivar
+                  span.val-switch__label= u.status === "active" ? "Activa · Inactivar" : "Inactiva · Reactivar"
+      else
+        .empty-state
+          p.text-muted No hay cuentas regulares registradas.
 
   if recentModerations && recentModerations.length
     section.page-section

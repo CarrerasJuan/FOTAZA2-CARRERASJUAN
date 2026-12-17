@@ -159,7 +159,7 @@ const getDashboardData = async () => {
         pendingAppeals,
         recentModerations,
         removedPosts,
-        inactiveUsers
+        manageableUsers
     ] = await Promise.all([
         Report.count({
             where: {
@@ -250,12 +250,14 @@ const getDashboardData = async () => {
         }),
         User.findAll({
             where: {
-                status: INACTIVE_USER_STATUS
+                role: "regular"
             },
             attributes: ["id", "username", "email", "status", "updated_at"],
-            order: [["updated_at", "DESC"]]
+            order: [["status", "DESC"], ["username", "ASC"]]
         })
     ]);
+
+    const inactiveUsers = manageableUsers.filter((u) => u.status === INACTIVE_USER_STATUS);
 
     return {
         flaggedPosts,
@@ -263,6 +265,7 @@ const getDashboardData = async () => {
         recentModerations,
         removedPosts,
         inactiveUsers,
+        manageableUsers,
         stats: {
             flaggedCount: flaggedPosts.length,
             activeReportsCount,
@@ -284,6 +287,7 @@ const index = async (req, res, next) => {
             recentModerations: dashboard.recentModerations,
             removedPosts: dashboard.removedPosts,
             inactiveUsers: dashboard.inactiveUsers,
+            manageableUsers: dashboard.manageableUsers,
             stats: dashboard.stats,
             feedbackMessage: req.query.message || null,
             feedbackError: req.query.error || null
